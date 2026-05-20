@@ -51,7 +51,7 @@ The repository is in an early but functional stage. It currently includes:
 - typed sync results with file counts and stable error codes
 - background sync execution from Project Detail with a dedicated progress
   window and bounded operation log
-- automatic migration of legacy `ftp_*` columns into related remote connection
+- automatic migration of older `ftp_*` columns into related remote connection
   records
 - a real framework-detection adapter registry
 - effective WordPress, Django, and Flask detection from `local_path`
@@ -64,7 +64,7 @@ The repository is in an early but functional stage. It currently includes:
 - progress based on completed gettext entries
 - traceable PO progress with current file and current `msgid`
 - gettext identity support through `msgctxt`, `msgid`, and `msgid_plural`
-- PO processing summaries equivalent to the legacy `ProcessStats` metrics
+- PO processing summaries aligned with the previous `ProcessStats` metrics
 - explicit skipping of hashtag-like slug tokens before external translation
 - typed controlled failures for framework detection, sync scope, persisted
   settings, remote providers, corrupted SQLite secrets, and PO translation

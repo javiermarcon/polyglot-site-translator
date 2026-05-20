@@ -52,7 +52,7 @@ El repositorio está en una etapa temprana y hoy incluye principalmente:
 - resultado tipado y controlado de sync con conteo de archivos y código de error cuando falla
 - ejecución de sync en background desde Project Detail, con una ventana dedicada de progreso
 - barra de progreso y log visible de comandos remotos/locales durante el sync
-- migración automática de columnas heredadas `ftp_*` a una tabla relacionada de conexiones remotas
+- migración automática de columnas anteriores `ftp_*` a una tabla relacionada de conexiones remotas
 - registry real de adapters/framework detection con resultados tipados
 - detección efectiva de proyectos WordPress, Django y Flask a partir de `local_path`
 - auto-discovery dinámico de adapters al iniciar, sin registro manual en el runtime
@@ -62,7 +62,7 @@ El repositorio está en una etapa temprana y hoy incluye principalmente:
 - barra de progreso en la pantalla de traducción basada en entradas gettext completadas para saber cuántas líneas faltantes ya se resolvieron
 - la pantalla de traducción muestra además el archivo `.po` actual y el `msgid` actual para hacer trazable el avance durante ejecuciones largas
 - sincronización PO con identidad gettext (`msgctxt`, `msgid`, `msgid_plural`) y soporte de plurales
-- resumen visible de PO processing con métricas equivalentes al `ProcessStats` legacy: archivos/familias encontradas y procesadas, entradas totales/faltantes/fuzzy, completadas por sincronización inicial, reutilizadas desde otra variante, traducidas desde caché o proveedor, omitidas por modo sync-only, `.po` escritos, `.mo` compilados, fallos por entrada y fallos de compilación cuando aplica
+- resumen visible de PO processing con métricas alineadas con `ProcessStats`: archivos/familias encontradas y procesadas, entradas totales/faltantes/fuzzy, completadas por sincronización inicial, reutilizadas desde otra variante, traducidas desde caché o proveedor, omitidas por modo sync-only, `.po` escritos, `.mo` compilados, fallos por entrada y fallos de compilación cuando aplica
 - omisión explícita de tokens tipo hashtag como `#tag1` para no enviar slugs/no-text al traductor externo
 - el adaptador `googletrans` trata errores HTTP/protocolo como fallos controlados de traducción para que el workflow continúe con las demás entradas
 - framework detection y sync scope envuelven fallos de adapters, `.gitignore` y settings persistidos en errores tipados para que los workflows fallen de forma controlada
@@ -252,10 +252,6 @@ features/
 requirements/
   base.txt
   dev.txt
-
-legacy/
-  README.md
-  traducir.py
 ```
 
 ## Requisitos
@@ -426,16 +422,6 @@ Reglas clave:
 - para agregar un framework nuevo, hoy alcanza con sumar un módulo/adaptador discoverable sin tocar el wiring del runtime
 - la UI consume resultados de detección ya resueltos; no expone todavía un flujo dedicado de inspección manual de evidencia
 - auditoría sigue con servicios fake en el runtime principal
-
-## Legacy
-
-El directorio `legacy/` conserva código previo como referencia de migración.
-
-Ese código:
-
-- no forma parte de la aplicación activa
-- no debe importarse desde producción
-- puede servir como material de referencia para reimplementar lógica de forma modular en `src/`
 
 ## Próximos pasos naturales
 
