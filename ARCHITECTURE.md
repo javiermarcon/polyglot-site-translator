@@ -87,6 +87,40 @@ The codebase should be organized around these layers:
 
 ---
 
+## Operational Safety Architecture
+
+Operational safety is part of the architecture, not only style.
+
+Long-running workflows must:
+
+- expose structured progress
+- surface partial failures explicitly
+- preserve deterministic state transitions
+- avoid hidden background mutations
+- support cancellation or timeout handling when practical
+- tolerate interruption safely when feasible
+
+Remote synchronization, translation-provider calls, source scanning, report
+generation, and filesystem-heavy workflows must prefer incremental or streaming
+behavior when possible.
+
+Forbidden architectural patterns:
+
+- hidden background threads/tasks started from UI callbacks
+- orphaned asyncio tasks
+- unbounded polling in services or presentation code
+- hidden IO inside property accessors or render helpers
+- destructive workflows without explicit service-level ownership
+- infrastructure code that mutates presentation state directly
+
+Required architectural patterns:
+
+- services orchestrate long-running workflows
+- infrastructure exposes typed operational capabilities
+- presentation consumes prepared state and progress snapshots
+- failures cross boundaries as typed errors or structured results
+- retries preserve idempotency and operational visibility
+
 ## Main domains
 
 ### 1. Site registry

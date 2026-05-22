@@ -91,6 +91,125 @@ Interpretation for this repository:
 
 ---
 
+## Operational Safety Rules
+
+Operational safety rules are mandatory for production code, scripts, tests,
+BDD steps, and agent-generated tooling.
+
+### Loop and Retry Safety
+
+Forbidden:
+
+- `while True` without an explicit bounded exit condition
+- infinite polling loops
+- retry loops without maximum retry limits
+- recursive retry flows without explicit depth or termination guarantees
+- loops that depend on external state without timeout protection
+- busy-wait loops
+- background loops without graceful shutdown or cancellation handling
+
+Required:
+
+- retry flows must define a maximum retry count
+- polling flows must define timeout, backoff, and cancellation behavior
+- long-running loops must provide progress visibility or observable state
+- recursive workflows must define maximum depth or termination guarantees
+- intentionally long-lived loops must be isolated, documented, cancellable, and
+  tested
+
+### Resource Consumption Safety
+
+Forbidden:
+
+- loading unbounded datasets fully into memory
+- recursive filesystem traversal without limits or filtering
+- unbounded remote pagination loops
+- reading entire large files when streaming is practical
+- rebuilding expensive summaries on every render/update cycle
+- repeated expensive IO inside loops when batching is possible
+
+Required:
+
+- prefer streaming and incremental processing
+- define chunk sizes for large workflows
+- batch expensive operations
+- document intentionally large materializations
+- keep expensive iteration visible in orchestration layers
+
+### Process Execution Safety
+
+Forbidden:
+
+- `shell=True`
+- interpolated shell commands
+- executing untrusted shell input
+- destructive shell commands without explicit confirmation gates
+- background process spawning without lifecycle management
+
+Required:
+
+- use argument arrays instead of shell strings
+- validate filesystem paths before execution
+- use explicit subprocess timeouts
+- capture and handle subprocess failures explicitly
+- log command intent without leaking secrets
+
+### Network Safety
+
+Required:
+
+- outbound network operations must define timeouts
+- retries must use bounded retry counts
+- exponential backoff is preferred for transient failures
+- remote pagination must define termination conditions
+- connection/session lifecycle must be explicit and testable
+
+Forbidden:
+
+- unbounded API retry loops
+- remote polling without timeout protection
+- silent retry storms
+- reconnecting per item when a reusable session is available
+- hiding remote/network failures behind generic fallbacks
+
+### Filesystem Safety
+
+Forbidden:
+
+- deleting paths without validation
+- path traversal from untrusted input
+- implicit overwriting of files
+- assuming POSIX-only semantics in cross-platform code
+- assuming filesystem case sensitivity unless explicitly documented
+
+Required:
+
+- prefer `pathlib.Path`
+- validate all external filesystem paths
+- ensure parent directories exist explicitly
+- use atomic writes when practical
+- preserve cross-platform compatibility
+- keep destructive file operations scoped and reviewable
+
+### Destructive Operation Safety
+
+Forbidden without explicit human confirmation:
+
+- recursive deletion operations
+- irreversible data transformations
+- mass filesystem rewrites
+- bucket-wide or remote-tree-wide deletion
+- automatic schema drops
+- destructive migrations
+- history rewrites or force-push workflows
+
+Required:
+
+- destructive workflows should support dry-run mode when feasible
+- destructive scripts must log affected targets before execution
+- irreversible operations must remain explicit and reviewable
+- bulk mutations must define explicit scope
+
 ## Logging
 
 - Use logging for operationally relevant events.

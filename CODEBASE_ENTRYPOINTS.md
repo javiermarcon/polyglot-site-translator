@@ -7,6 +7,25 @@ Update it whenever execution paths or module wiring changes.
 
 ---
 
+## Operational workflow entrypoint rules
+
+Runtime entrypoints that start long-running work must:
+
+- expose observable progress
+- surface partial failures
+- avoid silent retries
+- preserve deterministic state transitions
+- avoid hidden global mutable state
+- define cancellation or timeout behavior when practical
+
+Service entrypoints that perform sync, scan, translation, upload, download,
+report generation, or persistence-heavy work must own the operational boundary
+for that workflow.
+
+Presentation entrypoints may trigger workflows, but must not hide loops,
+network retries, filesystem traversal, or destructive actions inside rendering
+callbacks.
+
 ## Main runtime entrypoints
 
 ### Graphical application entrypoint

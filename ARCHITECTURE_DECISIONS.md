@@ -448,3 +448,28 @@ is difficult to reason about and destabilizes performance.
 - Rendering helpers must avoid hidden IO.
 - Caching must remain explicit and testable.
 - Orchestration flows remain observable and independently testable.
+
+---
+
+## AD-020: Operational safety is an architectural constraint
+
+**Decision**
+Operationally risky behavior must be bounded, observable, cancellable when
+practical, and owned by explicit service or infrastructure boundaries.
+
+**Why**
+The repository performs filesystem traversal, remote synchronization, translation
+provider calls, SQLite persistence, PO processing, and Kivy UI orchestration.
+AI agents and contributors can easily introduce infinite loops, retry storms,
+hidden background tasks, or destructive automation unless those constraints are
+part of the architecture.
+
+**Implications**
+
+- Long-running workflows must expose progress or structured state.
+- Retries and polling must be bounded.
+- Destructive operations require explicit scoping and confirmation gates.
+- Infrastructure errors must be normalized before reaching presentation.
+- Tests must cover timeout, retry exhaustion, cancellation, and partial-failure
+  paths when relevant.
+- Documentation must identify new operationally risky entrypoints.

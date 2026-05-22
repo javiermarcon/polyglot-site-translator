@@ -6,6 +6,29 @@ This repository hosts a Kivy-based application for translation auditing, source 
 
 ---
 
+## Operational safety ownership
+
+Operationally risky workflows must be easy to locate in the repository.
+
+Relevant workflow owners:
+
+- remote/session providers live under infrastructure remote-connection modules
+- local workspace traversal and writes live under infrastructure sync modules
+- sync orchestration lives under service modules
+- PO processing orchestration lives under service/domain modules
+- UI progress and rendering live under presentation modules
+
+Test-support boundaries:
+
+- dangerous workflow doubles, fakes, fixtures, and stubs must remain under
+  tests, tests/support, features/steps, or equivalent test-only locations
+- production runtime packages under src must not retain fake implementations
+  once real workflows exist
+
+Repository maps must be updated when a new operationally risky entrypoint is
+added, including long-running tasks, background workflows, sync providers,
+destructive maintenance scripts, or new external integrations.
+
 ## Expected top-level structure
 
 This map describes the intended repository layout.

@@ -6,6 +6,35 @@ This document maps the main functional domains of the repository and their bound
 
 ---
 
+## Operational domain ownership rules
+
+Operational side effects must be owned by the correct domain.
+
+Allowed:
+
+- service orchestration through typed contracts
+- infrastructure execution through explicit adapters/providers
+- normalized workflow results
+- explicit adapter contracts
+
+Forbidden:
+
+- presentation-driven destructive mutation
+- direct infrastructure coupling between unrelated domains
+- duplicated retry, timeout, pagination, or traversal policies across domains
+- hidden side effects triggered by simple state rendering
+
+Domain-specific ownership:
+
+- Remote connections own transport/session operations and network failure
+  normalization.
+- Synchronization owns bounded traversal, upload/download orchestration, and
+  partial-failure reporting.
+- Shared translation services own PO workflow iteration, translation-provider
+  coordination, and cache usage.
+- Presentation owns rendering, user intent, progress display, and controlled
+  workflow triggering.
+
 ## Domain 1: Site registry
 
 ### Responsibility

@@ -34,6 +34,31 @@ When changing this codebase, prioritize:
 
 ---
 
+## Operational safety priorities
+
+Future changes must treat operational safety as a first-class constraint.
+
+Prefer:
+
+- bounded loops
+- bounded retries
+- visible progress for long-running workflows
+- typed partial-failure results
+- explicit cancellation or timeout behavior
+- incremental processing for filesystem, remote, and PO workflows
+- dry-run support for destructive workflows
+- explicit infrastructure/service ownership for side effects
+
+Avoid:
+
+- hidden background behavior
+- uncontrolled polling
+- silent retry storms
+- unbounded remote pagination
+- unbounded filesystem traversal
+- direct IO from Kivy rendering code
+- destructive operations without confirmation gates
+
 ## Conceptual domains
 
 - **Site registry**: local records for managed sites

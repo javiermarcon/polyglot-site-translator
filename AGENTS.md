@@ -62,6 +62,54 @@ If a section does not apply, explicitly say so.
 
 ---
 
+## AI Operational Safety Constraints
+
+Agents must optimize for operational safety, not only functional correctness.
+The absence of an explicit user request for safety controls is not permission to
+produce unbounded, destructive, or non-observable automation.
+
+Forbidden:
+
+- generating infinite loops or unbounded polling
+- generating unbounded retries or recursive retry flows
+- generating busy-wait loops
+- generating hidden background behavior
+- generating fire-and-forget tasks without observability
+- generating destructive automation without explicit confirmation gates
+- generating unbounded filesystem traversal, remote pagination, or dataset
+  materialization
+- generating shell commands from interpolated or untrusted input
+- generating `shell=True` subprocess calls
+- generating mass delete/update operations without explicit scope and dry-run
+  support when feasible
+- generating speculative optimizations without evidence from the codebase
+
+Required:
+
+- loops must have explicit exit conditions, timeout protection, or cancellation
+  paths
+- retries must have maximum retry counts and visible failure behavior
+- polling must define timeout, backoff, and cancellation behavior
+- long-running workflows must expose progress or observable state
+- background tasks must surface failures through logs, task state, or typed
+  results
+- destructive workflows must be explicit, reviewable, and documented
+- large workflows must prefer streaming, chunking, batching, or incremental
+  processing
+- subprocess calls must use argument lists, explicit timeouts, and concrete error
+  handling
+- network calls must define timeouts and bounded retries
+- filesystem paths from user/config/external input must be validated before use
+
+When uncertain:
+
+- prefer bounded behavior
+- prefer fail-fast behavior
+- prefer observable workflows
+- prefer dry-run capability
+- prefer human-reviewable operations
+- stop and request clarification before implementing destructive behavior
+
 ## Definition of done
 
 A task is not done unless all of the following are true:
