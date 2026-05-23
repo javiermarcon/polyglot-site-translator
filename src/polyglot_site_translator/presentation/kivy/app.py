@@ -59,6 +59,20 @@ class PolyglotSiteTranslatorApp(App):  # type: ignore[misc]
         self._previous_threading_excepthook = threading.excepthook
         self._runtime_exception_handler = _RuntimeExceptionHandler(self)
 
+    @property
+    def shell(self) -> FrontendShell:
+        """Return the presentation shell owned by this application.
+
+        Args:
+            self:
+                Value supplied to this callable.
+
+        Returns:
+            value:
+                Frontend shell used for navigation and workflow orchestration.
+        """
+        return self._shell
+
     def build(self) -> Any:
         """Build the root widget tree.
 

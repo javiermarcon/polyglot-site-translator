@@ -150,6 +150,8 @@ Current important modules:
   language, and dynamic language options
 - `presentation/locale/`: packaged `.po` and `.mo` UI catalogs
 - `presentation/frontend_shell.py`: navigation and state orchestration
+- `presentation/runtime_wiring.py`: default real runtime service wiring for
+  the graphical entrypoint (TOML settings + SQLite site registry)
 - `presentation/site_registry_services.py`: adapter between real services and
   UI-facing project workflows
 - `presentation/kivy/`: app, screens, widgets, design tokens, and theme

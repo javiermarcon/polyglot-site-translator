@@ -27,8 +27,10 @@ from polyglot_site_translator.infrastructure.remote_connections.registry import 
 from polyglot_site_translator.infrastructure.settings import (
     build_default_settings_service,
 )
-from polyglot_site_translator.presentation.fakes import build_default_frontend_services
 from polyglot_site_translator.presentation.frontend_shell import FrontendShell
+from polyglot_site_translator.presentation.runtime_wiring import (
+    build_default_frontend_services,
+)
 from polyglot_site_translator.presentation.view_models import SiteEditorViewModel
 from polyglot_site_translator.services.remote_connections import RemoteConnectionService
 

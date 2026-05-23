@@ -62,7 +62,7 @@ Canonical validation commands now include:
 
 - `python -m ruff check .`
 - `python -m ruff format --check .`
-- `python -m mypy .`
+- `python -m mypy src tests features/steps`
 - `python tests/run_docstring_audit.py`
 - `python -m pytest`
 

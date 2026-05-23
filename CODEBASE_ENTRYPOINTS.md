@@ -59,9 +59,15 @@ Current entrypoints:
 
 Default runtime wiring:
 
+- `polyglot_site_translator.presentation.runtime_wiring:build_default_frontend_services`
+  composes the default TOML + SQLite-backed `FrontendServices` bundle for the
+  graphical entrypoint.
 - `polyglot_site_translator.app:create_kivy_app` must boot the graphical app with the real TOML settings service and SQLite-backed site registry services unless a test/development bundle is injected explicitly.
 - `polyglot_site_translator.app:create_kivy_app` must also set the safe Kivy file-log default before importing Kivy-heavy runtime modules.
 - `PolyglotSiteTranslatorApp` owns the installation of global exception routing for uncaught main-thread exceptions, worker-thread exceptions, and Kivy callback failures.
+- `PolyglotSiteTranslatorApp.shell` exposes the wired `FrontendShell` for integration tests and BDD steps without reaching into protected attributes.
+- Workflow summary screens expose `summary_text` for sync, audit, and PO processing observation.
+- `ProjectDetailScreen.trigger_start_sync` and `trigger_start_sync_to_remote` expose operator actions for tests without calling protected handlers directly.
 
 ---
 

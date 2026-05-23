@@ -474,7 +474,7 @@ Key responsibilities:
 - `presentation/frontend_shell.py` centralizes navigation-safe orchestration without embedding infrastructure logic in widgets.
 - `presentation/frontend_shell.py` also surfaces recoverable unhandled runtime failures into typed UI state.
 - `presentation/frontend_shell.py` now also owns the grouped application menu state and contextual route enabling.
-- `presentation/fakes.py` is now limited to real runtime wiring for the graphical entrypoint.
+- `presentation/runtime_wiring.py` is now limited to real runtime wiring for the graphical entrypoint.
 - test doubles for implemented frontend workflows live in test-only support modules, not in production bundles under `src/`.
 - `presentation/kivy/` contains thin `ScreenManager` wiring and screen classes that render already-prepared state.
 - `presentation/kivy/app.py` installs runtime exception routing so uncaught foreground/background failures are converted into visible shell state whenever possible.

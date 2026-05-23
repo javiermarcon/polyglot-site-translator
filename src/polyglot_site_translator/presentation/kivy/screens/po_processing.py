@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 from kivy.clock import Clock, ClockEvent
 from kivy.uix.progressbar import ProgressBar
 from kivy.uix.screenmanager import ScreenManager
@@ -65,6 +67,20 @@ class POProcessingScreen(BaseShellScreen):
         )
         self._refresh_event: ClockEvent | None = None
         self.refresh()
+
+    @property
+    def summary_text(self) -> str:
+        """Return the rendered PO summary text for external observation.
+
+        Args:
+            self:
+                Value supplied to this callable.
+
+        Returns:
+            value:
+                Latest PO processing summary label text shown on the screen.
+        """
+        return cast(str, self._summary_label.text)
 
     def _back_to_project(self, *_args: object) -> None:
         """Handle back to project.

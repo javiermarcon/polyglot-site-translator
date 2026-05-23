@@ -178,6 +178,9 @@ def test_sync_steps_use_public_progress_popup_api() -> None:
     assert "_status_label" not in source
     assert "_message_label" not in source
     assert "_trust_host_key_button" not in source
+    assert "._summary_label" not in source
+    assert "._start_sync(" not in source
+    assert "app._shell" not in source
 
 
 def test_kivy_app_instance_attributes_are_introduced_in_init() -> None:

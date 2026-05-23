@@ -88,6 +88,32 @@ class ProjectDetailScreen(BaseShellScreen):
         """
         self._sync_progress_popup = None
 
+    def trigger_start_sync(self) -> None:
+        """Start the remote-to-local sync workflow from this screen.
+
+        Args:
+            self:
+                Value supplied to this callable.
+
+        Returns:
+            value:
+                Structured value returned by this callable.
+        """
+        self._start_sync()
+
+    def trigger_start_sync_to_remote(self) -> None:
+        """Start the local-to-remote sync workflow from this screen.
+
+        Args:
+            self:
+                Value supplied to this callable.
+
+        Returns:
+            value:
+                Structured value returned by this callable.
+        """
+        self._start_sync_to_remote()
+
     def _back_to_projects(self, *_args: object) -> None:
         """Handle back to projects.
 

@@ -160,7 +160,8 @@ The current Kivy frontend base is organized around:
 - `polyglot_site_translator/presentation/view_models.py` for typed screen state
 - `polyglot_site_translator/presentation/ui_localization.py` for gettext
   catalog discovery, active UI translation, and dynamic language options
-- `polyglot_site_translator/presentation/fakes.py` for deterministic in-memory services
+- `polyglot_site_translator/presentation/runtime_wiring.py` for default real runtime service wiring
+  (TOML settings + SQLite site registry); test doubles live under `tests/support/`
 - `polyglot_site_translator/presentation/kivy/` for thin screen rendering
 - `polyglot_site_translator/presentation/kivy/widgets/path_picker.py` for Kivy Garden `FileBrowser` path entry (directory listings can be folder-only; still no domain or SQL in that module)
 
@@ -177,7 +178,8 @@ The frontend baseline now also includes:
 - TOML-backed frontend settings persistence for runtime configuration
 - persisted global sync rules and framework sync rules in general settings
 - explicit `.gitignore` integration for filtered sync resolution
-- fake in-memory settings persistence for isolated tests and local doubles
+- test-only frontend doubles under `tests/support/frontend_doubles.py` for isolated
+  shell/settings scenarios
 - a grouped application menu that separates workspace, operations, and system navigation
 - a Kivy runtime theme module for light/dark palette application
 - gettext-backed UI localization with English as the default language and

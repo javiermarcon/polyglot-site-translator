@@ -201,7 +201,7 @@ Current frontend base:
 - `polyglot_site_translator/presentation/frontend_shell.py`
   Navigation menu state, settings editing, project editor orchestration, project-editor preview refreshes, sync background execution state, route-safe CRUD wiring, and visible surfacing of recoverable unhandled runtime failures independent from Kivy rendering.
 
-- `polyglot_site_translator/presentation/fakes.py`
+- `polyglot_site_translator/presentation/runtime_wiring.py`
   Default runtime wiring for the real TOML + SQLite-backed frontend services. This module must not keep fake bundles for workflows that already have production implementations.
 
 - `tests/support/frontend_doubles.py`

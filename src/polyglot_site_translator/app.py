@@ -11,8 +11,10 @@ from polyglot_site_translator.infrastructure.settings import (
     build_default_settings_service,
 )
 from polyglot_site_translator.presentation.contracts import FrontendServices
-from polyglot_site_translator.presentation.fakes import build_default_frontend_services
 from polyglot_site_translator.presentation.kivy.app import PolyglotSiteTranslatorApp
+from polyglot_site_translator.presentation.runtime_wiring import (
+    build_default_frontend_services,
+)
 
 
 def create_kivy_app(

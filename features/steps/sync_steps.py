@@ -36,12 +36,14 @@ from polyglot_site_translator.infrastructure.remote_connections.registry import 
 from polyglot_site_translator.infrastructure.settings import (
     build_default_settings_service,
 )
-from polyglot_site_translator.presentation.fakes import build_default_frontend_services
 from polyglot_site_translator.presentation.frontend_shell import FrontendShell
 from polyglot_site_translator.presentation.kivy.screens.project_detail import (
     ProjectDetailScreen,
 )
 from polyglot_site_translator.presentation.kivy.screens.sync import SyncScreen
+from polyglot_site_translator.presentation.runtime_wiring import (
+    build_default_frontend_services,
+)
 from polyglot_site_translator.presentation.view_models import SiteEditorViewModel
 from polyglot_site_translator.services.framework_sync_scope import (
     FrameworkSyncScopeService,
@@ -678,7 +680,7 @@ def step_real_sync_shell(context: object) -> None:
         )
     )
     typed_context.sync_root = app.build()
-    typed_context.shell = app._shell
+    typed_context.shell = app.shell
     typed_context.sync_screen = cast(
         SyncScreen, typed_context.sync_root.get_screen("sync")
     )
@@ -724,7 +726,7 @@ def step_real_sync_shell_with_failing_scope_resolution(context: object) -> None:
         )
     )
     typed_context.sync_root = app.build()
-    typed_context.shell = app._shell
+    typed_context.shell = app.shell
     typed_context.sync_screen = cast(
         SyncScreen, typed_context.sync_root.get_screen("sync")
     )
@@ -1251,7 +1253,7 @@ def step_assert_sync_screen(context: object) -> None:
     """
     typed_context = _context(context)
     typed_context.sync_screen.refresh()
-    if "Files: 2" not in typed_context.sync_screen._summary_label.text:
+    if "Files: 2" not in typed_context.sync_screen.summary_text:
         _raise_bdd_expectation_failure("features/steps/sync_steps.py:1229")
 
 
@@ -1298,7 +1300,7 @@ def step_assert_sync_screen_uploaded_files(context: object) -> None:
     """
     typed_context = _context(context)
     typed_context.sync_screen.refresh()
-    if "Files: 2" not in typed_context.sync_screen._summary_label.text:
+    if "Files: 2" not in typed_context.sync_screen.summary_text:
         raise AssertionError
 
 
@@ -1316,7 +1318,7 @@ def step_start_sync_from_detail_screen(context: object) -> None:
     """
     typed_context = _context(context)
     typed_context.sync_root.current = "project_detail"
-    typed_context.detail_screen._start_sync()
+    typed_context.detail_screen.trigger_start_sync()
 
 
 @when("the operator starts the local to remote sync workflow")

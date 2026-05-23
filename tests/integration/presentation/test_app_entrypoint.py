@@ -92,8 +92,8 @@ def test_create_kivy_app_uses_toml_settings_service_by_default(
 
     app = cast(Any, create_kivy_app())
 
-    assert isinstance(app._shell.services.settings, TomlSettingsService)
-    assert app._shell.services.settings.settings_path == tmp_path / "settings.toml"
+    assert isinstance(app.shell.services.settings, TomlSettingsService)
+    assert app.shell.services.settings.settings_path == tmp_path / "settings.toml"
 
 
 def test_create_kivy_app_uses_real_site_registry_services_by_default(
@@ -118,7 +118,7 @@ def test_create_kivy_app_uses_real_site_registry_services_by_default(
     )
 
     app = cast(Any, create_kivy_app())
-    shell = app._shell
+    shell = app.shell
 
     shell.open_projects()
     assert shell.projects_state.projects == []

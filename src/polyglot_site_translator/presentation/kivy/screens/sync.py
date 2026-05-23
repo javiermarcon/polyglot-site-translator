@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 from kivy.uix.screenmanager import ScreenManager
 
 from polyglot_site_translator.presentation.frontend_shell import FrontendShell
@@ -51,6 +53,20 @@ class SyncScreen(BaseShellScreen):
         )
         self._summary_label = WrappedLabel()
         self.refresh()
+
+    @property
+    def summary_text(self) -> str:
+        """Return the rendered sync summary text for external observation.
+
+        Args:
+            self:
+                Value supplied to this callable.
+
+        Returns:
+            value:
+                Latest sync summary label text shown on the screen.
+        """
+        return cast(str, self._summary_label.text)
 
     def _back_to_project(self, *_args: object) -> None:
         """Handle back to project.

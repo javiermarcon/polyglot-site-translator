@@ -31,8 +31,10 @@ from polyglot_site_translator.infrastructure.remote_connections.registry import 
 from polyglot_site_translator.infrastructure.settings import (
     build_default_settings_service,
 )
-from polyglot_site_translator.presentation.fakes import build_default_frontend_services
 from polyglot_site_translator.presentation.kivy.screens.sync import SyncScreen
+from polyglot_site_translator.presentation.runtime_wiring import (
+    build_default_frontend_services,
+)
 from polyglot_site_translator.presentation.view_models import SiteEditorViewModel
 from polyglot_site_translator.services.framework_sync_scope import (
     FrameworkSyncScopeService,
@@ -539,7 +541,7 @@ def test_real_sync_flow_downloads_files_into_the_project_workspace(
             project_sync_service=_build_project_sync_service(remote_registry),
         )
     )
-    shell = app._shell
+    shell = app.shell
     local_root = tmp_path / "workspace" / "marketing-site"
 
     shell.open_project_editor_create()
@@ -597,7 +599,7 @@ def test_real_sync_flow_uses_filtered_mode_when_the_project_preference_enables_i
             project_sync_service=_build_project_sync_service(remote_registry),
         )
     )
-    shell = app._shell
+    shell = app.shell
     local_root = tmp_path / "workspace" / "filtered-site"
 
     shell.open_project_editor_create()
@@ -660,7 +662,7 @@ def test_real_sync_flow_surfaces_scope_resolution_failures_without_crashing(
             ),
         )
     )
-    shell = app._shell
+    shell = app.shell
     local_root = tmp_path / "workspace" / "filtered-site"
 
     shell.open_project_editor_create()
@@ -745,8 +747,8 @@ def test_sync_screen_renders_real_sync_results(tmp_path: Path) -> None:
 
     sync_screen.refresh()
 
-    assert "Status: completed" in sync_screen._summary_label.text
-    assert "Files: 2" in sync_screen._summary_label.text
+    assert "Status: completed" in sync_screen.summary_text
+    assert "Files: 2" in sync_screen.summary_text
 
 
 def test_sync_screen_renders_structured_errors(tmp_path: Path) -> None:
@@ -801,8 +803,8 @@ def test_sync_screen_renders_structured_errors(tmp_path: Path) -> None:
 
     sync_screen.refresh()
 
-    assert "Status: failed" in sync_screen._summary_label.text
-    assert "Error Code: remote_listing_failed" in sync_screen._summary_label.text
+    assert "Status: failed" in sync_screen.summary_text
+    assert "Error Code: remote_listing_failed" in sync_screen.summary_text
 
 
 def test_project_detail_sync_action_opens_a_progress_window_with_command_log(
@@ -856,7 +858,7 @@ def test_project_detail_sync_action_opens_a_progress_window_with_command_log(
     shell.select_project(created_project.id)
     root.current = "project_detail"
 
-    detail_screen._start_sync()
+    detail_screen.trigger_start_sync()
 
     assert root.current == "project_detail"
     assert detail_screen.sync_progress_popup is not None
@@ -927,7 +929,7 @@ def test_project_detail_sync_action_reuses_a_single_remote_session(
     shell.select_project(created_project.id)
     root.current = "project_detail"
 
-    detail_screen._start_sync()
+    detail_screen.trigger_start_sync()
 
     assert detail_screen.sync_progress_popup is not None
     deadline = time.monotonic() + 1
@@ -998,7 +1000,7 @@ def test_project_detail_progress_window_keeps_only_the_latest_configured_command
     shell.select_project(created_project.id)
     root.current = "project_detail"
 
-    detail_screen._start_sync()
+    detail_screen.trigger_start_sync()
 
     assert detail_screen.sync_progress_popup is not None
     deadline = time.monotonic() + 1
@@ -1050,7 +1052,7 @@ def test_real_sync_flow_uploads_local_files_into_the_remote_workspace(
             project_sync_service=_build_project_sync_service(remote_registry),
         )
     )
-    shell = app._shell
+    shell = app.shell
     local_root = tmp_path / "workspace" / "marketing-site"
     (local_root / "locale").mkdir(parents=True)
     (local_root / "templates").mkdir(parents=True)
