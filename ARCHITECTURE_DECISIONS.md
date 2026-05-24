@@ -89,6 +89,34 @@ PO handling is useful across multiple frameworks and should not be tied to a sin
 
 ---
 
+## AD-005b: Framework-specific MO compilation behind shared contracts
+
+**Decision**
+Resolve MO compilation through framework-specific strategies after PO
+persistence. Django projects attempt `manage.py compilemessages` first, while
+other frameworks keep the shared repository compiler. If Django compilation
+fails, times out, or cannot start, the workflow falls back to the shared
+`polib` compiler.
+
+**Why**
+Django projects can require Django's own locale-domain and settings-aware
+compilation behavior. The shared PO workflow still has to support WordPress,
+Flask, and framework-agnostic workspaces, so the Django-specific behavior must
+stay behind an explicit strategy boundary instead of hardcoding subprocess
+rules into shared PO orchestration.
+
+**Implications**
+
+- `POProcessingService` resolves a compilation strategy from the site's
+  framework type after `.po` persistence.
+- Django `compilemessages` execution must use an argument-list subprocess,
+  explicit working directory, timeout, and concrete error handling.
+- The shared `polib` compiler remains the fallback and the default for
+  non-Django projects.
+- Tests must cover strategy selection, Django command invocation, and fallback.
+
+---
+
 ## AD-006: Use pluggable framework adapters
 
 **Decision**

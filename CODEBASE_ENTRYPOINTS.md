@@ -103,6 +103,8 @@ Current frontend-facing service entrypoints:
 - `ProjectWorkflowService.start_po_processing`
 - `polyglot_site_translator.services.po_processing.POProcessingService.process_site`
   Returns the typed PO workflow result, including legacy-equivalent processing metrics mirrored from `ProcessStats`.
+- `polyglot_site_translator.infrastructure.po_compilation.FrameworkMOCompilationStrategyResolver.resolve`
+- `polyglot_site_translator.infrastructure.po_compilation.DjangoCompileMessagesStrategy.compile_mo_files`
 - `polyglot_site_translator.infrastructure.po_files.PolibPOCatalogRepository.discover_po_files`
 - `polyglot_site_translator.infrastructure.po_files.PolibPOCatalogRepository.save_po_files`
 - `polyglot_site_translator.infrastructure.po_files.PolibPOCatalogRepository.compile_mo_file`

@@ -59,6 +59,9 @@ The repository is in an early but functional stage. It currently includes:
 - a real PO translation workflow with `.po` discovery, family grouping,
   reuse across files/families, optional persistent translation cache, optional
   external translation, and `.mo` compilation
+- framework-aware `.mo` compilation: Django projects try
+  `manage.py compilemessages` first and fall back to the shared `polib`
+  compiler if that command fails
 - a `Translate` action with a pre-run popup for locale and per-run option
   overrides
 - progress based on completed gettext entries
@@ -178,7 +181,8 @@ The frontend includes:
 - a `Test Connection` action resolved through services
 - bidirectional sync summary screens and progress popup
 - audit preview backed by framework detection
-- real PO processing summary and pre-run `Translate` popup
+- real PO processing summary and pre-run `Translate` popup; Django projects
+  use Django's `compilemessages` command for `.mo` compilation when possible
 - general Settings with TOML persistence and translation defaults
 - a dynamic `UI Language` selector backed by packaged gettext catalogs
 

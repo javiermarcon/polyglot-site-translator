@@ -165,6 +165,13 @@ Current frontend base:
 - `polyglot_site_translator/services/po_processing.py`
   Shared PO workflow orchestration for discovery, locale-family grouping, translation-memory reuse across families, optional persistent translation-cache reuse, cross-variant synchronization, optional external translation, optional `only_fuzzy`, optional `dry-run` / `stats-only` execution, optional inconsistency reporting, controlled `.mo` compilation with per-file failure collection, and legacy-equivalent processing metrics such as fuzzy counts, initial-sync completions, reused-from-other-variant counts, sync-only skips, and variant-difference details.
 
+- `polyglot_site_translator/infrastructure/po_compilation.py`
+  Framework-aware PO-to-MO compilation strategies. The default strategy delegates
+  to the shared repository compiler, while Django projects first execute
+  `manage.py compilemessages` through a bounded argument-list subprocess and
+  fall back to the shared `polib` compiler if the Django command cannot
+  complete.
+
 - `polyglot_site_translator/infrastructure/po_files.py`
   Real PO repository based on `polib` for reading/writing project PO catalogs and compiling sibling `.mo` files.
 

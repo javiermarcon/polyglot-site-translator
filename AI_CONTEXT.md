@@ -175,6 +175,9 @@ The frontend baseline now also includes:
 - typed wrapping of framework-detection, sync-scope, provider-transport, and persisted-secret decoding failures before they reach Kivy callbacks
 - workflow-by-workflow hardening should prefer typed adapter/infrastructure failures over leaked raw transport, decoding, sqlite, or registry exceptions
 - the PO workflow persists `.po` changes first and then compiles sibling `.mo` catalogs, collecting file-level compilation failures into typed workflow results instead of aborting the entire run
+- MO compilation is resolved through framework-specific strategies; Django sites
+  attempt `manage.py compilemessages` through a bounded subprocess and fall back
+  to the shared `polib` compiler if the Django command fails or cannot run
 - TOML-backed frontend settings persistence for runtime configuration
 - persisted global sync rules and framework sync rules in general settings
 - explicit `.gitignore` integration for filtered sync resolution

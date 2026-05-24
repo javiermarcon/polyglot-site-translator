@@ -231,6 +231,8 @@ Test:
 - progress reporting by completed untranslated entries
 - partial translation failures that must be reported per file while processing continues
 - `.mo` compilation after PO persistence
+- framework-specific MO compilation strategy selection, including Django
+  `manage.py compilemessages` invocation and fallback to the shared compiler
 - partial `.mo` compilation failures that must be reported per file while processing continues
 - provider transport/protocol failures that must be wrapped and reported without aborting the full PO run
 - provider configuration failures and invalid response shapes as typed translation-provider errors

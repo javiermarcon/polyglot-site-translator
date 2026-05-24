@@ -125,6 +125,8 @@ Handle reusable localization and translation logic.
 - optional `dry-run`
 - optional `stats-only`
 - optional inconsistency reporting
+- framework-specific MO compilation strategy selection after PO persistence,
+  including Django `manage.py compilemessages` with shared compiler fallback
 
 Current implemented slice:
 
@@ -138,6 +140,8 @@ Current implemented slice:
 - optional persistent translation cache resolved from general settings and project/run toggles
 - per-run override of external-translator usage, `only_fuzzy`, and execution modes from the presentation workflow
 - sibling `.mo` compilation after persisted `.po` updates when enabled by the effective project/run preference
+- Django projects try `manage.py compilemessages` for MO compilation and then
+  fall back to the shared `polib` compiler if that command cannot complete
 - typed processing summary for presentation workflows, including legacy-equivalent metrics for found/processed families, total/missing/fuzzy entries, initial-sync completions, reused-from-other-variant counts, cache-hit/provider counters, sync-only skips, variant-difference details, files written, and per-file MO compilation failures
 
 ### Excludes

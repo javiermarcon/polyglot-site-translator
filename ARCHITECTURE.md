@@ -247,6 +247,7 @@ Current implemented PO stage:
 - hashtag-like slug tokens are skipped before external translation to avoid sending non-linguistic values such as `#tag1`
 - persisted write-back to the same PO files after synchronization
 - sibling `.mo` compilation after each persisted `.po` only when the effective project/run preference enables it
+- framework-specific MO compilation strategy resolution after PO persistence; Django projects attempt `manage.py compilemessages` first and fall back to the shared `polib` compiler when Django compilation is unavailable, times out, or exits with an error
 - optional `dry-run` mode that computes translation results without writing `.po` or `.mo`
 - optional `stats-only` mode that computes workflow statistics without writing `.po` or `.mo`
 - optional inconsistency reporting across locale variants during the same family run

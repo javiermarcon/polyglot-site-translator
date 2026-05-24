@@ -5,7 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol
 
-from polyglot_site_translator.domain.po_processing.models import POFileData
+from polyglot_site_translator.domain.po_processing.models import (
+    POCompilationFailure,
+    POFileData,
+)
+from polyglot_site_translator.domain.site_registry.models import RegisteredSite
 
 
 class POCatalogRepository(Protocol):
@@ -55,6 +59,58 @@ class POCatalogRepository(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+        """
+
+
+class POCompilationStrategy(Protocol):
+    """Framework-aware boundary for compiling PO catalogs into MO files.
+
+    Attributes:
+        None: This type does not declare class-level attributes.
+    """
+
+    def compile_mo_files(
+        self,
+        *,
+        site: RegisteredSite,
+        files: tuple[POFileData, ...],
+        fallback_repository: POCatalogRepository,
+    ) -> tuple[int, list[POCompilationFailure]]:
+        """Compile selected PO files and return observable file-level results.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            site:
+                Site whose framework controls strategy selection.
+            files:
+                Selected PO files that should have sibling MO artifacts.
+            fallback_repository:
+                Shared repository compiler used when a strategy cannot complete.
+
+        Returns:
+            Tuple with the compiled-file count and file-level failures.
+        """
+
+
+class POCompilationStrategyResolver(Protocol):
+    """Resolve the MO compilation strategy for a framework type.
+
+    Attributes:
+        None: This type does not declare class-level attributes.
+    """
+
+    def resolve(self, framework_type: str) -> POCompilationStrategy:
+        """Return the compilation strategy for ``framework_type``.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            framework_type:
+                Persisted framework type for the site.
+
+        Returns:
+            Framework-specific or shared default compilation strategy.
         """
 
 

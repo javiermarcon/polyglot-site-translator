@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 import shelve
+from subprocess import CalledProcessError
 import tempfile
 from typing import Protocol, TypeVar, cast
 
@@ -14,11 +15,16 @@ import polib
 from polyglot_site_translator.domain.framework_detection.models import (
     FrameworkDetectionResult,
 )
+from polyglot_site_translator.domain.po_processing.contracts import (
+    POCatalogRepository,
+    POCompilationStrategy,
+)
 from polyglot_site_translator.domain.po_processing.errors import (
     POProcessingCompilationError,
     POProcessingTranslationError,
 )
 from polyglot_site_translator.domain.po_processing.models import (
+    POCompilationFailure,
     POFileData,
     POProcessingProgress,
 )
@@ -37,6 +43,9 @@ from polyglot_site_translator.domain.sync.models import (
     SyncProgressEvent,
     SyncResult,
     SyncSummary,
+)
+from polyglot_site_translator.infrastructure.po_compilation import (
+    DjangoCompileMessagesStrategy,
 )
 from polyglot_site_translator.infrastructure.po_files import PolibPOCatalogRepository
 from polyglot_site_translator.presentation.site_registry_services import (
@@ -82,6 +91,10 @@ class _BehavePOContext(Protocol):
             Documented attribute exposed by this type.
         site:
             Documented attribute exposed by this type.
+        mo_compilation_frameworks:
+            Documented attribute exposed by this type.
+        compilemessages_attempts:
+            Documented attribute exposed by this type.
     """
 
     workflow_service: SiteRegistryPresentationWorkflowService
@@ -94,6 +107,8 @@ class _BehavePOContext(Protocol):
     temp_dir: tempfile.TemporaryDirectory[str]
     site_id: str
     site: RegisteredSite
+    mo_compilation_frameworks: list[str]
+    compilemessages_attempts: list[tuple[str, ...]]
 
 
 class _InMemorySiteWorkflowService:
@@ -391,6 +406,210 @@ class _CompileFailingRepository:
             )
             raise POProcessingCompilationError(msg)
         self._repository.compile_mo_file(file_data)
+
+
+class _RecordingDjangoMOCompilationStrategy:
+    """BDD helper that records framework-specific MO compilation usage.
+
+    Attributes:
+        frameworks:
+            Mutable test-only list that records processed framework types.
+    """
+
+    def __init__(self, frameworks: list[str]) -> None:
+        """Store the shared recording list for this BDD scenario.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            frameworks:
+                List where strategy invocations are recorded.
+
+        Returns:
+            None.
+        """
+        self.frameworks = frameworks
+
+    def compile_mo_files(
+        self,
+        *,
+        site: RegisteredSite,
+        files: tuple[POFileData, ...],
+        fallback_repository: POCatalogRepository,
+    ) -> tuple[int, list[POCompilationFailure]]:
+        """Record Django strategy selection and delegate to the fallback compiler.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            site:
+                Site being processed.
+            files:
+                Selected PO files to compile.
+            fallback_repository:
+                Shared compiler used to create the actual MO files.
+
+        Returns:
+            Tuple with compiled-file count and failures.
+        """
+        self.frameworks.append(site.framework_type)
+        compiled = 0
+        failures: list[POCompilationFailure] = []
+        for file_data in files:
+            try:
+                fallback_repository.compile_mo_file(file_data)
+            except POProcessingCompilationError as error:
+                failures.append(
+                    POCompilationFailure(
+                        relative_path=file_data.relative_path,
+                        locale=file_data.locale,
+                        mo_path=str(Path(file_data.relative_path).with_suffix(".mo")),
+                        error_message=str(error),
+                    )
+                )
+                continue
+            compiled += 1
+        return compiled, failures
+
+
+class _RecordingMOCompilationStrategyResolver:
+    """BDD helper that resolves a recording strategy for Django projects.
+
+    Attributes:
+        _django_strategy:
+            Recording strategy returned for the Django framework.
+    """
+
+    def __init__(self, frameworks: list[str]) -> None:
+        """Initialize the resolver with the scenario recording list.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            frameworks:
+                List where strategy invocations are recorded.
+
+        Returns:
+            None.
+        """
+        self._django_strategy = _RecordingDjangoMOCompilationStrategy(frameworks)
+
+    def resolve(self, framework_type: str) -> POCompilationStrategy:
+        """Resolve a strategy for the BDD workflow.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            framework_type:
+                Framework type requested by the service.
+
+        Returns:
+            Recording strategy for Django projects.
+
+        Raises:
+            AssertionError:
+                Raised when a non-Django framework is unexpectedly requested.
+        """
+        if framework_type != "django":
+            raise AssertionError
+        return self._django_strategy
+
+
+class _FailingCompileMessagesRunner:
+    """BDD helper that records and fails Django compilemessages execution.
+
+    Attributes:
+        attempts:
+            Mutable test-only list that records attempted commands.
+    """
+
+    def __init__(self, attempts: list[tuple[str, ...]]) -> None:
+        """Store the shared attempts list for one BDD scenario.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            attempts:
+                List where attempted commands are recorded.
+
+        Returns:
+            None.
+        """
+        self.attempts = attempts
+
+    def __call__(
+        self,
+        *,
+        command: tuple[str, ...],
+        cwd: Path,
+        timeout_seconds: float,
+    ) -> None:
+        """Record the attempted command and raise a concrete process failure.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            command:
+                Command requested by the Django compilation strategy.
+            cwd:
+                Working directory requested for command execution.
+            timeout_seconds:
+                Bounded timeout requested for command execution.
+
+        Returns:
+            None.
+
+        Raises:
+            CalledProcessError:
+                Always raised to force fallback behavior in the BDD scenario.
+        """
+        self.attempts.append(command)
+        raise CalledProcessError(returncode=1, cmd=command)
+
+
+class _FailingCompileMessagesResolver:
+    """BDD helper that resolves the real Django strategy with a failing runner.
+
+    Attributes:
+        _django_strategy:
+            Django strategy configured with a deterministic failing runner.
+    """
+
+    def __init__(self, attempts: list[tuple[str, ...]]) -> None:
+        """Build the Django strategy used by fallback BDD scenarios.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            attempts:
+                List where attempted commands are recorded.
+
+        Returns:
+            None.
+        """
+        self._django_strategy = DjangoCompileMessagesStrategy(
+            command_runner=_FailingCompileMessagesRunner(attempts)
+        )
+
+    def resolve(self, framework_type: str) -> POCompilationStrategy:
+        """Resolve the Django strategy for fallback BDD scenarios.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            framework_type:
+                Framework type requested by the service.
+
+        Returns:
+            Real Django strategy configured with a failing command runner.
+
+        Raises:
+            AssertionError:
+                Raised when a non-Django framework is unexpectedly requested.
+        """
+        if framework_type != "django":
+            raise AssertionError
+        return self._django_strategy
 
 
 def _seed_translation_cache(
@@ -924,6 +1143,116 @@ def step_given_site_with_partial_mo_compilation_failure(context: object) -> None
     )
 
 
+@given("a Django site project with PO locale variants in the local workspace")
+def step_given_django_site_with_po_variants(context: object) -> None:
+    """Run the BDD step for a Django project with PO locale variants.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+    """
+    typed = _context(context)
+    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.mo_compilation_frameworks = []
+    workspace = Path(typed.temp_dir.name)
+    (workspace / "manage.py").write_text("print('manage')\n", encoding="utf-8")
+    locale_dir = workspace / "locale"
+    locale_dir.mkdir(parents=True, exist_ok=True)
+    _write_po(locale_dir / "messages-es_ES.po", [("Hello", "Hola")])
+    _write_po(locale_dir / "messages-es_AR.po", [("Hello", "")])
+    site = _build_site(workspace, framework_type="django")
+    typed.site = site
+    typed.site_id = site.id
+    typed.workflow_service = SiteRegistryPresentationWorkflowService(
+        service=_InMemorySiteWorkflowService(site),
+        project_sync_service=_SyncStub(),
+        po_processing_service=POProcessingService(
+            mo_compilation_strategy_resolver=(
+                _RecordingMOCompilationStrategyResolver(typed.mo_compilation_frameworks)
+            )
+        ),
+    )
+
+
+@given("a Django site project with failing compilemessages and PO locale variants")
+def step_given_django_site_with_failing_compilemessages(
+    context: object,
+) -> None:
+    """Run the BDD step for Django compilemessages fallback.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+    """
+    typed = _context(context)
+    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.compilemessages_attempts = []
+    workspace = Path(typed.temp_dir.name)
+    (workspace / "manage.py").write_text("print('manage')\n", encoding="utf-8")
+    locale_dir = workspace / "locale"
+    locale_dir.mkdir(parents=True, exist_ok=True)
+    _write_po(locale_dir / "messages-es_ES.po", [("Hello", "Hola")])
+    _write_po(locale_dir / "messages-es_AR.po", [("Hello", "")])
+    site = _build_site(workspace, framework_type="django")
+    typed.site = site
+    typed.site_id = site.id
+    typed.workflow_service = SiteRegistryPresentationWorkflowService(
+        service=_InMemorySiteWorkflowService(site),
+        project_sync_service=_SyncStub(),
+        po_processing_service=POProcessingService(
+            mo_compilation_strategy_resolver=(
+                _FailingCompileMessagesResolver(typed.compilemessages_attempts)
+            )
+        ),
+    )
+
+
+@given(
+    "a Django site project with failing compilemessages and one fallback MO "
+    "compilation failure"
+)
+def step_given_django_site_with_failing_compilemessages_and_fallback(
+    context: object,
+) -> None:
+    """Run the BDD step for Django fallback failure reporting.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+    """
+    typed = _context(context)
+    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.compilemessages_attempts = []
+    workspace = Path(typed.temp_dir.name)
+    (workspace / "manage.py").write_text("print('manage')\n", encoding="utf-8")
+    locale_dir = workspace / "locale"
+    locale_dir.mkdir(parents=True, exist_ok=True)
+    _write_po(locale_dir / "messages-es_ES.po", [("Hello", "Hola")])
+    _write_po(locale_dir / "messages-es_AR.po", [("Hello", "Hola")])
+    site = _build_site(workspace, framework_type="django")
+    typed.site = site
+    typed.site_id = site.id
+    typed.workflow_service = SiteRegistryPresentationWorkflowService(
+        service=_InMemorySiteWorkflowService(site),
+        project_sync_service=_SyncStub(),
+        po_processing_service=POProcessingService(
+            repository=_CompileFailingRepository(),
+            mo_compilation_strategy_resolver=(
+                _FailingCompileMessagesResolver(typed.compilemessages_attempts)
+            ),
+        ),
+    )
+
+
 @when("the operator runs the PO processing workflow for that site")
 def step_when_run_po(context: object) -> None:
     """Run the BDD step for when run po.
@@ -1417,6 +1746,49 @@ def step_then_compiled_mo_files_exist(context: object) -> None:
         raise AssertionError
 
 
+@then("the Django MO compilation strategy was used for that site")
+def step_then_django_strategy_was_used(context: object) -> None:
+    """Verify the PO workflow selected the Django MO compilation strategy.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError:
+            Raised when Django strategy selection was not recorded.
+    """
+    typed = _context(context)
+    if typed.mo_compilation_frameworks != ["django"]:
+        raise AssertionError
+
+
+@then("the Django compilemessages command was attempted for that site")
+def step_then_django_compilemessages_was_attempted(context: object) -> None:
+    """Verify Django compilemessages was attempted before fallback.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError:
+            Raised when no compilemessages command was attempted.
+    """
+    typed = _context(context)
+    if len(typed.compilemessages_attempts) != 1:
+        raise AssertionError
+    command = typed.compilemessages_attempts[0]
+    if command[-1] != "compilemessages":
+        raise AssertionError
+
+
 @then("the PO processing result reports zero compiled mo files")
 def step_then_zero_compiled_mo_files(context: object) -> None:
     """Run the BDD step for then zero compiled mo files.
@@ -1886,6 +2258,7 @@ def _build_site(
     workspace: Path,
     *,
     modes: dict[str, bool] | None = None,
+    framework_type: str = "wordpress",
 ) -> RegisteredSite:
     """Handle build site.
 
@@ -1893,6 +2266,8 @@ def _build_site(
         workspace:
             Value supplied to this callable.
         modes:
+            Value supplied to this callable.
+        framework_type:
             Value supplied to this callable.
 
     Returns:
@@ -1915,7 +2290,7 @@ def _build_site(
         project=SiteProject(
             id="site-po",
             name="PO Site",
-            framework_type="wordpress",
+            framework_type=framework_type,
             local_path=str(workspace),
             default_locale="es_ES",
             is_active=True,
