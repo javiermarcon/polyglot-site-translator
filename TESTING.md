@@ -221,6 +221,11 @@ Test:
 - discovery
 - locale extraction
 - family grouping
+- gettext `LC_MESSAGES` package layouts, including Django-style
+  `locale/<language>/LC_MESSAGES/django.po` and Flask-Babel-style
+  `translations/<language>/LC_MESSAGES/messages.po`
+- WordPress PO layouts, including text-domain locale suffixes and locale-only
+  filenames such as `shop-checkout-es_ES.po` and `es_ES.po`
 - synchronization
 - exact-locale filtering vs single-locale base expansion
 - project-level and run-level overrides for `.mo` compilation

@@ -20,6 +20,16 @@ from polyglot_site_translator.domain.po_processing.models import (
     POFileData,
 )
 
+_LOCALE_PATTERN = re.compile(
+    r"^[a-z]{2,3}(?:[_-][A-Za-z0-9]{2,8}){0,4}(?:@[A-Za-z0-9_]+)?$"
+)
+_DOMAIN_LOCALE_STEM_PATTERN = re.compile(
+    r"^(?P<domain>.+)-"
+    r"(?P<locale>[a-z]{2,3}(?:[_-][A-Za-z0-9]{2,8}){0,4}"
+    r"(?:@[A-Za-z0-9_]+)?)$"
+)
+_LOCALE_ONLY_FAMILY_STEM = "messages"
+
 
 class PolibPOCatalogRepository(POCatalogRepository):
     """Load and persist PO files using `polib`.
@@ -226,36 +236,78 @@ def _apply_entries_to_polib(
 
 
 def _locale_from_filename(path: Path) -> str:
-    """Handle locale from filename.
+    """Return the locale encoded by a PO path.
 
     Args:
         path:
-            Value supplied to this callable.
+            PO path using either a suffix layout such as
+            ``messages-es_ES.po`` or a gettext layout such as
+            ``locale/es/LC_MESSAGES/django.po``.
 
     Returns:
-        value:
-            Structured value returned by this callable.
+        Locale code resolved from the LC_MESSAGES parent directory when
+        present, otherwise from the filename suffix.
     """
+    if path.parent.name == "LC_MESSAGES" and path.parent.parent.name:
+        return path.parent.parent.name
+    parsed_stem = _parse_catalog_stem(path.stem)
+    if parsed_stem is not None:
+        return parsed_stem[1]
     return path.stem.split("-")[-1]
 
 
 def _build_family_key(relative_path: Path, locale: str) -> str:
-    """Build family key.
+    """Build a stable family key that groups locale variants together.
 
     Args:
         relative_path:
-            Value supplied to this callable.
+            Workspace-relative PO path.
         locale:
-            Value supplied to this callable.
+            Locale resolved for the PO path.
 
     Returns:
-        value:
-            Structured value returned by this callable.
+        Family key with locale-specific filename suffixes or LC_MESSAGES locale
+        directories removed.
     """
+    if (
+        relative_path.parent.name == "LC_MESSAGES"
+        and relative_path.parent.parent.name == locale
+    ):
+        locale_parent = relative_path.parent.parent
+        gettext_root = locale_parent.parent
+        return str(gettext_root / relative_path.parent.name / relative_path.stem)
+    parsed_stem = _parse_catalog_stem(relative_path.stem)
+    if parsed_stem is not None and parsed_stem[1] == locale:
+        family_stem = parsed_stem[0] or _LOCALE_ONLY_FAMILY_STEM
+        return str(relative_path.with_name(family_stem))
     suffix = f"-{locale}"
-    stem = relative_path.stem
-    family_stem = stem[: -len(suffix)] if stem.endswith(suffix) else stem
+    family_stem = (
+        relative_path.stem[: -len(suffix)]
+        if relative_path.stem.endswith(suffix)
+        else relative_path.stem
+    )
     return str(relative_path.with_name(family_stem))
+
+
+def _parse_catalog_stem(stem: str) -> tuple[str | None, str] | None:
+    """Parse common gettext and WordPress catalog stems.
+
+    Args:
+        stem:
+            Filename stem without the ``.po`` suffix.
+
+    Returns:
+        Parsed ``(domain, locale)`` when the stem is either a bare locale such
+        as ``es_ES`` or a text-domain locale suffix such as
+        ``shop-checkout-de_DE_formal``. Bare-locale files return ``None`` for
+        the domain so callers can assign a stable synthetic family.
+    """
+    if _LOCALE_PATTERN.fullmatch(stem):
+        return (None, stem)
+    match = _DOMAIN_LOCALE_STEM_PATTERN.fullmatch(stem)
+    if match is None:
+        return None
+    return (match.group("domain"), match.group("locale"))
 
 
 def _nplurals_from_po(po_file: polib.POFile) -> int:

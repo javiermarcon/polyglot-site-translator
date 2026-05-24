@@ -21,6 +21,22 @@ Feature: PO processing workflow
     And the PO processing result reports compiled mo files
     And the Django MO compilation strategy was used for that site
 
+  Scenario: Translate Django package LC_MESSAGES catalogs
+    Given a Django package with LC_MESSAGES PO entries in the local workspace
+    When the operator runs the PO processing workflow for that site
+    Then the PO processing result reports completed status
+    And the PO processing result reports one processed family
+    And the PO processing result reports two translated entries
+    And the processed Django PO file contains translated pagination text
+
+  Scenario: Translate common Django Flask and WordPress PO catalog layouts
+    Given a site project with common framework PO catalog layouts
+    When the operator runs the PO processing workflow for that site
+    Then the PO processing result reports completed status
+    And the PO processing result reports four processed families
+    And the PO processing result reports five translated entries
+    And the processed framework PO files contain translated text
+
   Scenario: Fall back to shared MO compilation when Django compilemessages fails
     Given a Django site project with failing compilemessages and PO locale variants
     When the operator runs the PO processing workflow for that site

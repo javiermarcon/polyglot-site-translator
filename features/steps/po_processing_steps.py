@@ -59,6 +59,7 @@ from polyglot_site_translator.services.po_processing import POProcessingService
 
 StepFunction = TypeVar("StepFunction", bound=Callable[..., object])
 _TWO_FAMILIES = 2
+_FOUR_FAMILIES = 4
 
 given = cast(
     Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.given
@@ -292,6 +293,11 @@ class _BehaveTranslationProvider:
         translations = {
             ("es_ES", "Save"): "Guardar",
             ("es_AR", "Save"): "Guardar",
+            ("es", "Save"): "Guardar",
+            ("es", "previous"): "anterior",
+            ("es", "next"): "siguiente",
+            ("es_ES", "Cart"): "Carrito",
+            ("es_ES", "Previous"): "Anterior",
             ("es_ES", "Title"): "Titulo",
             ("es_ES", "Price"): "Precio",
         }
@@ -1177,6 +1183,74 @@ def step_given_django_site_with_po_variants(context: object) -> None:
     )
 
 
+@given("a Django package with LC_MESSAGES PO entries in the local workspace")
+def step_given_django_lc_messages_catalog(context: object) -> None:
+    """Run the BDD step for a Django LC_MESSAGES package catalog.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+    """
+    typed = _context(context)
+    typed.temp_dir = tempfile.TemporaryDirectory()
+    workspace = Path(typed.temp_dir.name)
+    (workspace / "manage.py").write_text("print('manage')\n", encoding="utf-8")
+    locale_dir = workspace / "django_tables2" / "locale" / "es" / "LC_MESSAGES"
+    locale_dir.mkdir(parents=True, exist_ok=True)
+    _write_po(locale_dir / "django.po", [("previous", ""), ("next", "")])
+    site = _build_site(workspace, framework_type="django", default_locale="es")
+    typed.site = site
+    typed.site_id = site.id
+    typed.workflow_service = SiteRegistryPresentationWorkflowService(
+        service=_InMemorySiteWorkflowService(site),
+        project_sync_service=_SyncStub(),
+        po_processing_service=POProcessingService(
+            translation_provider=_BehaveTranslationProvider()
+        ),
+    )
+
+
+@given("a site project with common framework PO catalog layouts")
+def step_given_common_framework_po_catalog_layouts(context: object) -> None:
+    """Run the BDD step for common Django, Flask, and WordPress catalogs.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+    """
+    typed = _context(context)
+    typed.temp_dir = tempfile.TemporaryDirectory()
+    workspace = Path(typed.temp_dir.name)
+    django_dir = workspace / "django_app" / "locale" / "es" / "LC_MESSAGES"
+    flask_dir = workspace / "flask_app" / "translations" / "es" / "LC_MESSAGES"
+    wordpress_plugin_dir = workspace / "wp-content" / "languages" / "plugins"
+    wordpress_theme_dir = workspace / "wp-content" / "languages" / "themes"
+    django_dir.mkdir(parents=True, exist_ok=True)
+    flask_dir.mkdir(parents=True, exist_ok=True)
+    wordpress_plugin_dir.mkdir(parents=True, exist_ok=True)
+    wordpress_theme_dir.mkdir(parents=True, exist_ok=True)
+    _write_po(django_dir / "django.po", [("previous", ""), ("next", "")])
+    _write_po(flask_dir / "messages.po", [("Save", "")])
+    _write_po(wordpress_plugin_dir / "shop-checkout-es_ES.po", [("Cart", "")])
+    _write_po(wordpress_theme_dir / "es_ES.po", [("Previous", "")])
+    site = _build_site(workspace, default_locale="es,es_ES")
+    typed.site = site
+    typed.site_id = site.id
+    typed.workflow_service = SiteRegistryPresentationWorkflowService(
+        service=_InMemorySiteWorkflowService(site),
+        project_sync_service=_SyncStub(),
+        po_processing_service=POProcessingService(
+            translation_provider=_BehaveTranslationProvider()
+        ),
+    )
+
+
 @given("a Django site project with failing compilemessages and PO locale variants")
 def step_given_django_site_with_failing_compilemessages(
     context: object,
@@ -1504,6 +1578,27 @@ def step_then_two_families(context: object) -> None:
         raise AssertionError
 
 
+@then("the PO processing result reports four processed families")
+def step_then_four_families(context: object) -> None:
+    """Run the BDD step for then four families.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+
+    Raises:
+        AssertionError:
+            Raised when this callable hits the corresponding error path.
+    """
+    typed = _context(context)
+    if typed.po_result_families != _FOUR_FAMILIES:
+        raise AssertionError
+
+
 @then("the PO processing result reports one found family")
 def step_then_one_found_family(context: object) -> None:
     """Run the BDD step for then one found family.
@@ -1609,6 +1704,27 @@ def step_then_translated_entries(context: object) -> None:
         raise AssertionError
 
 
+@then("the PO processing result reports two translated entries")
+def step_then_two_translated_entries(context: object) -> None:
+    """Run the BDD step for then two translated entries.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+
+    Raises:
+        AssertionError:
+            Raised when this callable hits the corresponding error path.
+    """
+    typed = _context(context)
+    if "Translated entries: 2" not in typed.po_result_summary:
+        raise AssertionError
+
+
 @then("the PO processing result reports zero translated entries")
 def step_then_zero_translated_entries(context: object) -> None:
     """Run the BDD step for then zero translated entries.
@@ -1648,6 +1764,27 @@ def step_then_three_translated_entries(context: object) -> None:
     """
     typed = _context(context)
     if "Translated entries: 3" not in typed.po_result_summary:
+        raise AssertionError
+
+
+@then("the PO processing result reports five translated entries")
+def step_then_five_translated_entries(context: object) -> None:
+    """Run the BDD step for then five translated entries.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+
+    Raises:
+        AssertionError:
+            Raised when this callable hits the corresponding error path.
+    """
+    typed = _context(context)
+    if "Translated entries: 5" not in typed.po_result_summary:
         raise AssertionError
 
 
@@ -1743,6 +1880,98 @@ def step_then_compiled_mo_files_exist(context: object) -> None:
         Path(typed.temp_dir.name) / "locale" / "messages-es_AR.mo",
         Path(typed.temp_dir.name) / "locale" / "messages-es_ES.mo",
     ):
+        raise AssertionError
+
+
+@then("the processed Django PO file contains translated pagination text")
+def step_then_django_po_contains_translated_pagination_text(context: object) -> None:
+    """Verify the Django package PO file contains translated entries.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError:
+            Raised when the Django PO file was not translated.
+    """
+    typed = _context(context)
+    po_path = (
+        Path(typed.temp_dir.name)
+        / "django_tables2"
+        / "locale"
+        / "es"
+        / "LC_MESSAGES"
+        / "django.po"
+    )
+    po_file = polib.pofile(str(po_path))
+    previous_entry = po_file.find("previous")
+    next_entry = po_file.find("next")
+    if previous_entry is None or previous_entry.msgstr != "anterior":
+        raise AssertionError
+    if next_entry is None or next_entry.msgstr != "siguiente":
+        raise AssertionError
+
+
+@then("the processed framework PO files contain translated text")
+def step_then_framework_po_files_contain_translated_text(context: object) -> None:
+    """Verify common framework PO files contain translated entries.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError:
+            Raised when any framework catalog was not translated.
+    """
+    typed = _context(context)
+    workspace = Path(typed.temp_dir.name)
+    django_po = polib.pofile(
+        str(workspace / "django_app" / "locale" / "es" / "LC_MESSAGES" / "django.po")
+    )
+    flask_po = polib.pofile(
+        str(
+            workspace
+            / "flask_app"
+            / "translations"
+            / "es"
+            / "LC_MESSAGES"
+            / "messages.po"
+        )
+    )
+    wordpress_plugin_po = polib.pofile(
+        str(
+            workspace
+            / "wp-content"
+            / "languages"
+            / "plugins"
+            / "shop-checkout-es_ES.po"
+        )
+    )
+    wordpress_theme_po = polib.pofile(
+        str(workspace / "wp-content" / "languages" / "themes" / "es_ES.po")
+    )
+    previous_entry = django_po.find("previous")
+    next_entry = django_po.find("next")
+    save_entry = flask_po.find("Save")
+    cart_entry = wordpress_plugin_po.find("Cart")
+    theme_previous_entry = wordpress_theme_po.find("Previous")
+    if previous_entry is None or previous_entry.msgstr != "anterior":
+        raise AssertionError
+    if next_entry is None or next_entry.msgstr != "siguiente":
+        raise AssertionError
+    if save_entry is None or save_entry.msgstr != "Guardar":
+        raise AssertionError
+    if cart_entry is None or cart_entry.msgstr != "Carrito":
+        raise AssertionError
+    if theme_previous_entry is None or theme_previous_entry.msgstr != "Anterior":
         raise AssertionError
 
 
@@ -2259,6 +2488,7 @@ def _build_site(
     *,
     modes: dict[str, bool] | None = None,
     framework_type: str = "wordpress",
+    default_locale: str = "es_ES",
 ) -> RegisteredSite:
     """Handle build site.
 
@@ -2268,6 +2498,8 @@ def _build_site(
         modes:
             Value supplied to this callable.
         framework_type:
+            Value supplied to this callable.
+        default_locale:
             Value supplied to this callable.
 
     Returns:
@@ -2292,7 +2524,7 @@ def _build_site(
             name="PO Site",
             framework_type=framework_type,
             local_path=str(workspace),
-            default_locale="es_ES",
+            default_locale=default_locale,
             is_active=True,
             compile_mo=options.compile_mo,
             use_external_translator=options.use_external_translator,

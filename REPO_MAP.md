@@ -173,7 +173,9 @@ Current frontend base:
   complete.
 
 - `polyglot_site_translator/infrastructure/po_files.py`
-  Real PO repository based on `polib` for reading/writing project PO catalogs and compiling sibling `.mo` files.
+  Real PO repository based on `polib` for reading/writing project PO catalogs,
+  normalizing suffix-based, gettext `LC_MESSAGES`, WordPress text-domain, and
+  locale-only PO layouts, and compiling sibling `.mo` files.
 
 - `polyglot_site_translator/infrastructure/po_translation_cache_shelve.py`
   Persistent translation-cache adapter backed by the Python standard-library `shelve` store, isolated behind the shared PO translation-cache contract.

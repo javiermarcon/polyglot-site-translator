@@ -57,6 +57,10 @@ El repositorio está en una etapa temprana y hoy incluye principalmente:
 - detección efectiva de proyectos WordPress, Django y Flask a partir de `local_path`
 - auto-discovery dinámico de adapters al iniciar, sin registro manual en el runtime
 - workflow real de traducción basado en catálogos PO con descubrimiento `.po`, agrupación por familia, reutilización entre archivos/familias, caché persistente opcional de traducciones, traducción externa de faltantes y compilado `.mo`
+- el descubrimiento PO soporta catálogos Django/gettext como
+  `locale/es/LC_MESSAGES/django.po`, catálogos Flask-Babel como
+  `translations/es/LC_MESSAGES/messages.po`, language packs de WordPress como
+  `shop-checkout-es_ES.po` y archivos PO sólo por locale como `es_ES.po`
 - compilación `.mo` aware del framework: los proyectos Django intentan
   `manage.py compilemessages` primero y caen al compilador compartido con
   `polib` si ese comando falla

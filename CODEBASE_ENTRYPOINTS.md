@@ -106,6 +106,9 @@ Current frontend-facing service entrypoints:
 - `polyglot_site_translator.infrastructure.po_compilation.FrameworkMOCompilationStrategyResolver.resolve`
 - `polyglot_site_translator.infrastructure.po_compilation.DjangoCompileMessagesStrategy.compile_mo_files`
 - `polyglot_site_translator.infrastructure.po_files.PolibPOCatalogRepository.discover_po_files`
+  Recursively discovers PO catalogs and normalizes suffix-based,
+  `LC_MESSAGES`, WordPress text-domain, and locale-only layout variants into
+  typed PO files.
 - `polyglot_site_translator.infrastructure.po_files.PolibPOCatalogRepository.save_po_files`
 - `polyglot_site_translator.infrastructure.po_files.PolibPOCatalogRepository.compile_mo_file`
 - `polyglot_site_translator.infrastructure.po_translation_cache_shelve.build_shelve_translation_cache`

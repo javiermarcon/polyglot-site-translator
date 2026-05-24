@@ -229,7 +229,17 @@ This logic must remain reusable across framework adapters.
 Current implemented PO stage:
 
 - real PO discovery from a project workspace (`*.po` recursive)
-- locale-family grouping by shared relative path and locale suffix
+- locale-family grouping by shared relative path, locale suffix, or canonical
+  gettext locale directory
+- gettext package layouts such as `locale/es/LC_MESSAGES/django.po`,
+  `translations/es/LC_MESSAGES/messages.po`, and other
+  `<locale>/LC_MESSAGES/<domain>.po` trees are normalized by using the locale
+  directory as the locale and by grouping family keys across sibling locale
+  directories
+- WordPress language-pack layouts such as `text-domain-es_ES.po`,
+  `text-domain-de_DE_formal.po`, and locale-only `es_ES.po` files are
+  normalized with stable family keys so sibling locale variants are processed
+  together
 - exact selected-locale filtering when multiple locales are configured or chosen in the popup
 - base-language expansion when only one locale is configured, so sibling regional variants are still processed together
 - synchronization of missing entries between locale variants

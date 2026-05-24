@@ -116,6 +116,10 @@ Handle reusable localization and translation logic.
 - `.po` discovery
 - locale extraction
 - family grouping
+- gettext `LC_MESSAGES` package layout normalization for domains such as
+  Django's `django.po` and Flask-Babel's `messages.po`
+- WordPress language-pack filename normalization for text-domain locale
+  suffixes and locale-only PO filenames
 - translation synchronization
 - translation reuse
 - optional translation provider use
@@ -131,7 +135,8 @@ Handle reusable localization and translation logic.
 Current implemented slice:
 
 - recursive workspace discovery of `.po` files
-- grouping by family key and locale suffix
+- grouping by family key, locale suffix, canonical gettext locale directory,
+  and locale-only catalog filename
 - exact locale-list selection with normalized comma-separated persistence
 - base-language expansion when only one locale is configured
 - synchronization of missing singular and plural entries between locale variants

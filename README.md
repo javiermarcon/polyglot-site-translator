@@ -59,6 +59,11 @@ The repository is in an early but functional stage. It currently includes:
 - a real PO translation workflow with `.po` discovery, family grouping,
   reuse across files/families, optional persistent translation cache, optional
   external translation, and `.mo` compilation
+- PO discovery supports Django/gettext package catalogs such as
+  `locale/es/LC_MESSAGES/django.po`, Flask-Babel catalogs such as
+  `translations/es/LC_MESSAGES/messages.po`, WordPress text-domain language
+  packs such as `shop-checkout-es_ES.po`, and locale-only PO files such as
+  `es_ES.po`
 - framework-aware `.mo` compilation: Django projects try
   `manage.py compilemessages` first and fall back to the shared `polib`
   compiler if that command fails

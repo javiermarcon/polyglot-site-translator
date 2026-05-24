@@ -228,6 +228,12 @@ The frontend baseline now also includes:
 - concrete WordPress, Django, and Flask detection adapters
 - project-detail enrichment that shows framework detection evidence or warnings without moving heuristics into Kivy
 - a first real shared translation workflow for discovery, locale-family grouping, cross-variant synchronization of missing entries, optional external translation, and optional `.mo` compilation
+- PO discovery supports suffix-based catalogs such as `messages-es_ES.po`,
+  canonical gettext package catalogs such as
+  `locale/es/LC_MESSAGES/django.po` and
+  `translations/es/LC_MESSAGES/messages.po`, WordPress text-domain language
+  packs such as `shop-checkout-es_ES.po`, and locale-only PO files such as
+  `es_ES.po`
 - the project detail screen exposes that workflow as a generic `Translate` action, and the pre-run popup can override locales, `.mo` compilation, external-translator usage, translation-cache usage, `only_fuzzy`, `dry-run`, `stats-only`, and inconsistency reporting for the current execution
 - the visible translation summary now mirrors the legacy `ProcessStats` granularity, including found vs processed families, fuzzy counts, reused-from-other-variant counts, sync-only skips, and variant-difference details
 - those translation toggles now exist at three levels: general defaults, persisted project settings, and per-run popup overrides; the cache storage path itself is defined globally in settings TOML

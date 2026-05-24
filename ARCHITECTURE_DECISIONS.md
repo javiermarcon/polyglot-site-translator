@@ -117,6 +117,32 @@ rules into shared PO orchestration.
 
 ---
 
+## AD-005c: PO catalog layout normalization remains shared and data-driven
+
+**Decision**
+Normalize common gettext catalog path conventions in the shared PO repository
+instead of creating per-framework PO discovery services for the same file
+format.
+
+**Why**
+Django, Flask-Babel, and WordPress all store gettext PO files, but they encode
+locales differently: canonical gettext trees use
+`<locale>/LC_MESSAGES/<domain>.po`, WordPress language packs commonly use
+`text-domain-locale.po`, and some language-pack files are named only by locale.
+These conventions are PO catalog layout concerns, not UI behavior or separate
+framework extraction logic.
+
+**Implications**
+
+- `PolibPOCatalogRepository` owns locale extraction and family-key
+  normalization for supported PO filename/path conventions.
+- Framework adapters may still own framework detection, sync filters,
+  configuration parsing, and non-PO extraction rules.
+- Tests must cover Django, Flask-Babel, WordPress text-domain, and locale-only
+  PO layout variants through unit tests and the visible PO workflow.
+
+---
+
 ## AD-006: Use pluggable framework adapters
 
 **Decision**
