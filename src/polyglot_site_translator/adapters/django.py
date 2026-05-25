@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import override
 
 from polyglot_site_translator.adapters.base import BaseFrameworkAdapter
 from polyglot_site_translator.adapters.common import (
@@ -37,18 +38,21 @@ class DjangoFrameworkAdapter(BaseFrameworkAdapter):
     adapter_name: str = "django_adapter"
     display_name: str = "Django"
 
+    @override
     def get_sync_scope(self, project_path: Path) -> AdapterSyncScope:
         """Return the default Django sync scope.
 
         Args:
             self:
-                Value supplied to this callable.
+                Django adapter implementing the framework scope contract.
             project_path:
-                Value supplied to this callable.
+                Registered project root. Django default rules are stable and
+                do not require reading this path.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            AdapterSyncScope:
+                Locale inclusion and Python-environment exclusion rules used
+                by filtered synchronization.
         """
         return AdapterSyncScope(
             filters=(

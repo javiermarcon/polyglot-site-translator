@@ -43,6 +43,9 @@ Interpretation for this repository:
 ## Typing
 
 - Use explicit type hints in public functions, methods, and module-level helpers.
+- Use `@staticmethod` for methods that do not consume instance or class state.
+- Use `@typing.override` for intentional implementations of inherited
+  instance-method contracts whose bodies need no instance state.
 - Prefer typed dataclasses or explicit structured models for:
   - site/project records
   - scan findings
@@ -52,6 +55,16 @@ Interpretation for this repository:
   - report summaries
 - Avoid untyped dictionaries when a stable structure exists.
 - Avoid `Any` unless there is a clear and justified boundary.
+
+## Imports And Initialization
+
+- Keep runtime imports at module top level unless delayed loading is required
+  to apply explicit runtime configuration first.
+- Do not execute module-level setup and resume imports afterward.
+- Apply environment defaults and similar runtime mutations inside an explicit
+  entrypoint factory before a documented lazy import.
+- Validate these rules with the source import-order regression test and
+  `ruff --preview --select PLR6301 src`.
 
 ---
 

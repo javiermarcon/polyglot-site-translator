@@ -1190,28 +1190,26 @@ class ProjectSyncService:
                 ),
             )
 
+    @staticmethod
     def _failure_result(
-        self,
         *,
         direction: SyncDirection,
         context: _FailureContext,
         error: SyncError,
     ) -> SyncResult:
-        """Handle failure result.
+        """Build a synchronization result from a controlled failure.
 
         Args:
-            self:
-                Value supplied to this callable.
             direction:
-                Value supplied to this callable.
+                Requested synchronization direction.
             context:
-                Value supplied to this callable.
+                Site, transport, and accumulated summary at failure time.
             error:
-                Value supplied to this callable.
+                Structured failure presented to the caller.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            SyncResult:
+                Failed result preserving observable progress context.
         """
         return SyncResult(
             direction=direction,
@@ -1223,24 +1221,22 @@ class ProjectSyncService:
             error=error,
         )
 
+    @staticmethod
     def _emit_progress(
-        self,
         progress_callback: SyncProgressCallback | None,
         event: SyncProgressEvent,
     ) -> None:
-        """Emit progress.
+        """Deliver one progress event when a callback is installed.
 
         Args:
-            self:
-                Value supplied to this callable.
             progress_callback:
-                Value supplied to this callable.
+                Optional observer of synchronization progress.
             event:
-                Value supplied to this callable.
+                Event emitted for the current synchronization stage.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            None:
+                Delivery is skipped when no observer is configured.
         """
         if progress_callback is None:
             return

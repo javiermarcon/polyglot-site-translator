@@ -15,22 +15,22 @@ class LocalSyncWorkspace:
         None: This type does not declare class-level attributes.
     """
 
-    def ensure_directory(self, path: Path) -> int:
+    @staticmethod
+    def ensure_directory(path: Path) -> int:
         """Create a directory and return how many path segments were created.
 
         Args:
-            self:
-                Value supplied to this callable.
             path:
-                Value supplied to this callable.
+                Destination directory that must exist for synchronization.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            int:
+                Number of path segments created for the destination.
 
         Raises:
             OSError:
-                Raised when this callable hits the corresponding error path.
+                Raised if the destination exists as a file or cannot be
+                created.
         """
         if path.exists():
             if path.is_dir():
@@ -48,20 +48,23 @@ class LocalSyncWorkspace:
         path.mkdir(parents=True, exist_ok=True)
         return len(missing_segments)
 
-    def write_file(self, target_path: Path, contents: bytes) -> None:
+    @staticmethod
+    def write_file(target_path: Path, contents: bytes) -> None:
         """Persist downloaded bytes in the local workspace.
 
         Args:
-            self:
-                Value supplied to this callable.
             target_path:
-                Value supplied to this callable.
+                Validated local destination for the downloaded file.
             contents:
-                Value supplied to this callable.
+                Byte content that must be stored at the destination.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            None:
+                The destination file is written on disk.
+
+        Raises:
+            OSError:
+                Raised when the destination cannot be written.
         """
         target_path.write_bytes(contents)
 

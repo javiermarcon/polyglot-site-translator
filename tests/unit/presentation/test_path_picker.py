@@ -368,7 +368,7 @@ def test_directory_only_listing_filter_handles_os_errors(
 
     monkeypatch.setattr(Path, "is_dir", _raise_os_error)
 
-    assert directory_only_listing_filter("/tmp", "/broken") is False
+    assert directory_only_listing_filter("/workspace", "/broken") is False
 
 
 def test_disable_directory_mode_aux_fields_handles_missing_and_present_widgets() -> (
@@ -789,7 +789,7 @@ def test_build_path_input_row_and_labeled_field_bind_browse_action(
     picker = PathFieldPicker(
         pick_mode="file",
         title="Pick a file",
-        path_hint=lambda: "/tmp",
+        path_hint=lambda: "/workspace",
         use_basename_only=True,
     )
 

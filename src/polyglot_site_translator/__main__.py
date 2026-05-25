@@ -2,20 +2,17 @@
 
 from __future__ import annotations
 
-import os
 from typing import Any, cast
-
-os.environ.setdefault("KIVY_NO_FILELOG", "1")
 
 from polyglot_site_translator.app import create_kivy_app
 
 
 def main() -> None:
-    """Start the Kivy application.
+    """Construct and start the Kivy application through the public factory.
 
     Returns:
-        value:
-            Structured value returned by this callable.
+        None:
+            The call returns after the Kivy runtime exits.
     """
     cast(Any, create_kivy_app()).run()
 

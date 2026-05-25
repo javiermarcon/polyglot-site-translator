@@ -79,10 +79,13 @@ class BehaveShellContext(Protocol):
             Documented attribute exposed by this type.
         settings_temp_dir:
             Documented attribute exposed by this type.
+        translation_cache_temp_dir:
+            Managed temporary directory used as a cache-path setting value.
     """
 
     shell: FrontendShell
     settings_temp_dir: tempfile.TemporaryDirectory[str]
+    translation_cache_temp_dir: tempfile.TemporaryDirectory[str]
 
 
 def _context_with_shell(context: object) -> BehaveShellContext:
@@ -654,6 +657,25 @@ def step_set_translation_cache_path(context: object, cache_path: str) -> None:
     """
     typed_context = _context_with_shell(context)
     typed_context.shell.set_settings_translation_cache_path(cache_path)
+
+
+@when("the operator sets a temporary translation cache path")
+def step_set_temporary_translation_cache_path(context: object) -> None:
+    """Set a cache location backed by a managed temporary directory.
+
+    Args:
+        context:
+            Behave context holding the active frontend shell.
+
+    Returns:
+        None:
+            The settings draft receives the generated temporary path.
+    """
+    typed_context = _context_with_shell(context)
+    typed_context.translation_cache_temp_dir = tempfile.TemporaryDirectory()
+    typed_context.shell.set_settings_translation_cache_path(
+        typed_context.translation_cache_temp_dir.name
+    )
 
 
 @when("the operator enables default dry-run mode")
@@ -1935,6 +1957,34 @@ def step_assert_saved_translation_cache_path(context: object, cache_path: str) -
     if (
         typed_context.shell.settings_state.app_settings.translation_cache_path
         != cache_path
+    ):
+        raise AssertionError
+
+
+@then("the saved settings keep the temporary translation cache path")
+def step_assert_saved_temporary_translation_cache_path(context: object) -> None:
+    """Confirm that the generated temporary cache location was persisted.
+
+    Args:
+        context:
+            Behave context holding the active frontend shell and path.
+
+    Returns:
+        None:
+            The step completes when the persisted path matches.
+
+    Raises:
+        AssertionError:
+            Raised when settings state is absent or contains another path.
+    """
+    typed_context = _context_with_shell(context)
+    if typed_context.shell.settings_state is None:
+        _raise_bdd_expectation_failure(
+            "features/steps/frontend_shell_steps.py:temporary_translation_cache"
+        )
+    if (
+        typed_context.shell.settings_state.app_settings.translation_cache_path
+        != typed_context.translation_cache_temp_dir.name
     ):
         raise AssertionError
 

@@ -527,3 +527,28 @@ part of the architecture.
 - Tests must cover timeout, retry exhaustion, cancellation, and partial-failure
   paths when relevant.
 - Documentation must identify new operationally risky entrypoints.
+
+---
+
+## AD-022: Entrypoint initialization and stateless-method quality gates
+
+**Decision**
+Apply configuration-sensitive runtime defaults inside explicit entrypoint
+factories before lazy imports, and validate production source for resumed
+imports after executable module statements and unclassified stateless methods.
+
+**Why**
+Import-time environment mutation is an implicit side effect and can force
+configuration before callers or tests can choose it. Instance-independent
+methods obscure ownership unless they are explicit helpers or deliberate
+contract overrides.
+
+**Implications**
+
+- Importing `polyglot_site_translator.app` does not mutate Kivy configuration.
+- `create_kivy_app()` applies its Kivy file-log default immediately before
+  lazily loading the Kivy application class.
+- Stateless helpers use `@staticmethod`; implementations retained as instance
+  contract methods use `@typing.override`.
+- Pre-commit runs the import-order regression guardrail and Ruff preview
+  `PLR6301` over production source.

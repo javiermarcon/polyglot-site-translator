@@ -199,7 +199,10 @@ Si la resolución del scope falla por un adapter roto, por lectura de `.gitignor
 La detección de framework también envuelve fallos operacionales del registry/discovery en errores tipados, y la lectura de secretos remotos corruptos en SQLite falla con un error de persistencia explícito en vez de propagar errores crudos de base64/UTF-8.
 
 El entrypoint gráfico por defecto (`create_kivy_app()` / `python -m polyglot_site_translator`) arranca con settings TOML y `site_registry` SQLite reales a través de `presentation/runtime_wiring.py`, que hoy solo contiene wiring productivo del runtime y no bundles fake para workflows ya implementados.
-Ese entrypoint también desactiva el file logger de Kivy por defecto e instala hooks globales para convertir fallos no controlados en estados visibles del frontend cuando existe una ruta de recuperación.
+Importar el factory público no muta configuración; `create_kivy_app()` desactiva
+el file logger de Kivy por defecto justo antes de cargar Kivy de forma diferida
+e instala hooks globales para convertir fallos no controlados en estados
+visibles del frontend cuando existe una ruta de recuperación.
 Los doubles/stubs de test para funcionalidades ya implementadas viven en `tests/support/` y no forman parte del runtime productivo bajo `src/`.
 
 ## Estructura del repositorio
@@ -272,9 +275,13 @@ El workflow de calidad del repositorio debe validar explícitamente:
 
 - `python -m ruff check .`
 - `python -m ruff format --check .`
+- `python -m ruff check --preview --select PLR6301 src`
 - `python -m mypy src tests features/steps`
 - `python tests/run_docstring_audit.py`
 - `python -m pytest`
+- `python -m coverage run --branch -m pytest`
+- `python -m coverage report --show-missing`
+- `pre-commit run --all-files`
 
 El auditor de docstrings falla si cualquier clase, función o método, público o privado, queda sin
 docstring estructurado de varias líneas o sin secciones relevantes (`Args:`, `Returns:`,
@@ -376,9 +383,14 @@ Comandos recomendados:
 ```bash
 .venv/bin/python -m ruff check .
 .venv/bin/python -m ruff format --check .
+.venv/bin/python -m ruff check --preview --select PLR6301 src
 .venv/bin/python -m mypy src tests features/steps
+.venv/bin/python tests/run_docstring_audit.py
 .venv/bin/python -m pytest
+.venv/bin/python -m coverage run --branch -m pytest
+.venv/bin/python -m coverage report --show-missing
 .venv/bin/python -m behave features/presentation/frontend_shell.feature features/presentation/settings.feature features/presentation/site_registry.feature features/presentation/framework_detection.feature features/presentation/remote_connections.feature features/presentation/sync.feature features/presentation/sync_filters.feature features/presentation/po_processing.feature
+.venv/bin/pre-commit run --all-files
 ```
 
 El repositorio sigue un flujo obligatorio BDD + TDD:

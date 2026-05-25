@@ -570,8 +570,8 @@ class SettingsScreen(BaseShellScreen):
         form.add_widget(actions)
         return form
 
+    @staticmethod
     def _build_spinner_field(
-        self,
         *,
         label: str,
         help_text: str,
@@ -579,25 +579,23 @@ class SettingsScreen(BaseShellScreen):
         current_label: str,
         on_select: object,
     ) -> SurfaceBoxLayout:
-        """Build spinner field.
+        """Create a themed select-field card for a settings option.
 
         Args:
-            self:
-                Value supplied to this callable.
             label:
-                Value supplied to this callable.
+                User-facing title for the setting.
             help_text:
-                Value supplied to this callable.
+                Explanatory text shown with the selector.
             values:
-                Value supplied to this callable.
+                Labels available for selection.
             current_label:
-                Value supplied to this callable.
+                Initially selected label.
             on_select:
-                Value supplied to this callable.
+                Kivy callback bound to label changes.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            SurfaceBoxLayout:
+                The themed field card containing the configured spinner.
         """
         palette = get_active_theme()
         card = _build_field_card(title=label, help_text=help_text)

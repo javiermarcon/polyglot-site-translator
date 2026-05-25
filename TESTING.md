@@ -62,9 +62,14 @@ Canonical validation commands now include:
 
 - `python -m ruff check .`
 - `python -m ruff format --check .`
+- `python -m ruff check --preview --select PLR6301 src`
 - `python -m mypy src tests features/steps`
 - `python tests/run_docstring_audit.py`
 - `python -m pytest`
+- `python -m behave`
+- `python -m coverage run --branch -m pytest`
+- `python -m coverage report --show-missing`
+- `pre-commit run --all-files`
 
 Static regression coverage must keep Python `assert` statements limited to
 pytest tests under `tests/`. Runtime code, scripts, and Behave steps must use
@@ -73,6 +78,9 @@ Tests and BDD steps must use `tempfile`, `tmp_path`, or repository-provided
 fixtures for temporary filesystem locations instead of hardcoded `/tmp` paths.
 Integration tests and BDD steps must exercise public APIs rather than protected
 members of client classes.
+The pre-commit source guardrail must reject module imports that resume after
+runtime module-level statements, and Ruff's preview `PLR6301` rule must reject
+unclassified instance-independent methods under `src/`.
 
 Documentation validation for user-visible or developer-visible changes must
 include a manual check that:
@@ -122,7 +130,9 @@ Coverage should be treated as a design requirement, not just a reporting metric.
 - expected infrastructure, persistence, transport, or adapter failures
 - typed exceptions and explicit error paths
 
-The repository target is to keep coverage near 99% for the touched logic. If a function, method, class branch, or error path is not covered, the omission must be narrow, justified, and documented in the work report.
+The repository target is 100% coverage for touched logic. If a function,
+method, class branch, or error path is not covered, the omission must be
+narrow, justified, and documented in the work report.
 
 They must not only verify “success cases”.
 They must also prove that the code behaves correctly under failure and boundary conditions.
@@ -457,7 +467,9 @@ High-value targets:
 - CLI
 - report generation
 
-For non-trivial new or modified logic in this repository, the expected target remains at least 99% coverage for each relevant file unless a narrow documented exception is justified.
+For non-trivial new or modified logic in this repository, the expected target
+is 100% coverage for each relevant file unless a narrow documented exception
+is justified.
 
 Widget rendering internals are a lower priority than domain correctness and orchestration boundaries.
 
@@ -469,7 +481,8 @@ Unit test coverage is a mandatory quality gate.
 
 ### Minimum required coverage
 
-As a rule, unit tests must achieve **at least 99% coverage** for the code they are responsible for validating.
+As a rule, unit tests must achieve **100% coverage** for the code they are
+responsible for validating.
 
 This applies especially to:
 
@@ -481,7 +494,7 @@ This applies especially to:
 - CLI behavior
 - presentation orchestration / view-model logic
 
-### What “99% coverage” means in practice
+### What "100% coverage" means in practice
 
 Coverage is not just about line execution.
 Tests must also exercise meaningful behavioral branches, including:
@@ -501,7 +514,9 @@ Coverage must reflect real behavioral verification, not artificial execution.
 
 ### Exceptions
 
-If a specific area cannot reasonably reach 99% due to platform/runtime/UI constraints, that exception must be explicitly justified in the task output and should be limited to narrow UI/platform glue, not core logic.
+If a specific area cannot reasonably reach 100% due to platform/runtime/UI
+constraints, that exception must be explicitly justified in the task output
+and should be limited to narrow UI/platform glue, not core logic.
 
 ---
 
@@ -599,7 +614,8 @@ At minimum, tests must cover:
 - expected domain exceptions
 - regression cases for known bugs
 
-For unit-tested logic, the test suite must be sufficiently complete to support the repository’s minimum unit-test coverage target of **99%**.
+For unit-tested logic, the test suite must be sufficiently complete to support
+the repository's unit-test coverage target of **100%**.
 
 Do not add implementation first and “backfill” tests afterward except for purely mechanical refactors that do not change behavior
 ---

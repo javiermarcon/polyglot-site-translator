@@ -2176,10 +2176,10 @@ def test_walk_ftp_directory_skips_navigation_and_unknown_entries() -> None:
                     "/": [
                         (".", {"type": "cdir"}),
                         ("..", {"type": "pdir"}),
-                        ("tmp", {"type": "dir"}),
+                        ("workspace", {"type": "dir"}),
                         ("ignored", {"type": "link"}),
                     ],
-                    "/tmp": [("messages.po", {"type": "file", "size": "7"})],
+                    "/workspace": [("messages.po", {"type": "file", "size": "7"})],
                 },
                 file_bytes={},
             ),
@@ -2189,7 +2189,7 @@ def test_walk_ftp_directory_skips_navigation_and_unknown_entries() -> None:
     )
 
     assert [remote_file.relative_path for remote_file in remote_files] == [
-        "tmp/messages.po"
+        "workspace/messages.po"
     ]
 
 

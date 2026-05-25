@@ -31,10 +31,21 @@ repos:
     hooks:
       - id: ruff
         args: [--fix, --exit-non-zero-on-fix]
+      - id: ruff
+        name: ruff preview static methods in production source
+        args: [--preview, --select, PLR6301, src]
+        pass_filenames: false
       - id: ruff-format
 
   - repo: local
     hooks:
+      - id: source-import-order-guardrail
+        name: source import order guardrail
+        entry: python -m pytest tests/unit/test_source_quality_guardrails.py
+        language: python
+        additional_dependencies: [pytest>=9.0.3]
+        pass_filenames: false
+
       - id: mypy
         name: mypy
         entry: python -m mypy src tests features/steps

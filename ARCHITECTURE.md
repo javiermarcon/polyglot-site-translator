@@ -478,7 +478,9 @@ The current repository baseline includes a first Kivy frontend shell under `src/
 Key responsibilities:
 
 - `app.py` and `__main__.py` expose the graphical entrypoint.
-- `app.py` now also applies safe runtime defaults before importing Kivy-heavy modules.
+- `app.py` applies safe runtime defaults only inside `create_kivy_app()`,
+  before lazily importing Kivy-heavy modules; importing the public factory
+  module itself does not mutate process configuration.
 - `bootstrap.py` wires the presentation shell with injectable service contracts.
 - `presentation/contracts.py` defines UI-facing protocols for project catalog and workflow actions.
 - `presentation/view_models.py` defines typed dataclasses for dashboard, projects, project detail, sync, audit, and PO processing states.

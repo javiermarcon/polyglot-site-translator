@@ -73,6 +73,10 @@ If CLI, service entrypoints, UI navigation entrypoints, or adapter registration 
 - update docs
 - update `CODEBASE_ENTRYPOINTS.md`
 
+Runtime entrypoint modules must not mutate process configuration during import
+and then resume runtime imports. A public factory may apply documented defaults
+before lazily loading configuration-sensitive runtime modules.
+
 ### 10. Do not bypass the presentation shell from Kivy screens
 
 Screens and widgets must use the presentation shell or another explicit presentation boundary for:
@@ -244,6 +248,10 @@ Update both:
 - No hardcoded temporary filesystem paths in tests or BDD steps
 - No protected-member access across class boundaries
 - No mutable global runtime state for presentation or service behavior
+- No executable module-level initialization between runtime imports
+- No instance-independent production methods left unclassified: use
+  `@staticmethod` for stateless helpers and `@typing.override` for inherited
+  instance contracts
 - No unguarded `next()` calls without a fallback or explicit failure path
 - No untyped public APIs without justification
 - No undocumented APIs or behaviorally significant helpers, public or private, without

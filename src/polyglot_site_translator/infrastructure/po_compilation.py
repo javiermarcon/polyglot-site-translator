@@ -63,27 +63,28 @@ class RepositoryMOCompilationStrategy:
         None: This type does not declare class-level attributes.
     """
 
+    @staticmethod
     def compile_mo_files(
-        self,
         *,
         site: RegisteredSite,
         files: tuple[POFileData, ...],
         fallback_repository: POCatalogRepository,
     ) -> tuple[int, list[POCompilationFailure]]:
-        """Compile each selected PO file with the repository implementation.
+        """Compile selected catalogs through the shared repository contract.
 
         Args:
-            self:
-                Value supplied to this callable.
             site:
-                Site being processed. It is accepted for strategy parity.
+                Site currently being processed. It is accepted to implement
+                the common strategy interface; no framework-specific behavior
+                is applied by this strategy.
             files:
-                Selected PO files that should be compiled.
+                Selected PO catalogs requiring sibling MO artifacts.
             fallback_repository:
-                Repository that owns the shared polib compilation behavior.
+                Repository owning the common per-file compiler.
 
         Returns:
-            Tuple with the number of compiled files and file-level failures.
+            tuple[int, list[POCompilationFailure]]:
+                Count of compiled artifacts and structured per-file failures.
         """
         return compile_with_repository(
             repository=fallback_repository,

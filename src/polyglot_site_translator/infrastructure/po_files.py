@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from pathlib import Path
 import re
-from typing import Any, cast
+from typing import Any, cast, override
 
 import polib
 
@@ -38,22 +38,24 @@ class PolibPOCatalogRepository(POCatalogRepository):
         None: This type does not declare class-level attributes.
     """
 
+    @override
     def discover_po_files(self, workspace_root: Path) -> tuple[POFileData, ...]:
         """Discover PO files under a workspace and normalize them into domain models.
 
         Args:
             self:
-                Value supplied to this callable.
+                Repository implementing the PO catalog persistence contract.
             workspace_root:
-                Value supplied to this callable.
+                Project workspace to scan recursively for gettext catalogs.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            tuple[POFileData, ...]:
+                Parsed catalogs grouped deterministically by translation
+                family and locale.
 
         Raises:
             POProcessingInfrastructureError:
-                Raised when this callable hits the corresponding error path.
+                Raised when scanning or parsing a catalog fails.
         """
         files: list[POFileData] = []
         by_family: dict[str, list[POFileData]] = defaultdict(list)
@@ -84,22 +86,23 @@ class PolibPOCatalogRepository(POCatalogRepository):
             files.extend(sorted(by_family[family], key=lambda item: item.locale))
         return tuple(files)
 
+    @override
     def save_po_files(self, files: tuple[POFileData, ...]) -> None:
         """Write updated domain entries back into their source PO files.
 
         Args:
             self:
-                Value supplied to this callable.
+                Repository implementing the PO catalog persistence contract.
             files:
-                Value supplied to this callable.
+                Updated domain catalogs whose source files must be persisted.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            None:
+                Source PO files are updated in place on disk.
 
         Raises:
             POProcessingInfrastructureError:
-                Raised when this callable hits the corresponding error path.
+                Raised when a source catalog cannot be loaded or saved.
         """
         for file_data in files:
             path = Path(file_data.source_path)
@@ -115,22 +118,23 @@ class PolibPOCatalogRepository(POCatalogRepository):
                 msg = f"PO file '{path}' could not be saved."
                 raise POProcessingInfrastructureError(msg) from error
 
+    @override
     def compile_mo_file(self, file_data: POFileData) -> None:
         """Compile one persisted PO file into its sibling MO artifact.
 
         Args:
             self:
-                Value supplied to this callable.
+                Repository implementing the PO catalog persistence contract.
             file_data:
-                Value supplied to this callable.
+                Persisted PO catalog whose sibling MO file is required.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            None:
+                A sibling MO artifact is written when compilation succeeds.
 
         Raises:
             POProcessingCompilationError:
-                Raised when this callable hits the corresponding error path.
+                Raised when loading or compiling the source catalog fails.
         """
         path = Path(file_data.source_path)
         mo_path = path.with_suffix(".mo")

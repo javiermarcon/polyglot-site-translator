@@ -7,7 +7,7 @@ from importlib import import_module
 from pathlib import Path
 import posixpath
 import stat
-from typing import Any, cast
+from typing import Any, cast, override
 
 from polyglot_site_translator.domain.remote_connections.models import (
     BuiltinRemoteConnectionType,
@@ -49,6 +49,7 @@ class SFTPRemoteConnectionProvider(BaseRemoteConnectionProvider):
         default_port=22,
     )
 
+    @override
     def test_connection(
         self,
         config: RemoteConnectionConfigInput,
@@ -57,16 +58,17 @@ class SFTPRemoteConnectionProvider(BaseRemoteConnectionProvider):
 
         Args:
             self:
-                Value supplied to this callable.
+                SFTP provider implementing the remote-provider contract.
             config:
-                Value supplied to this callable.
+                Validated connection fields to probe over SSH.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            RemoteConnectionTestResult:
+                Observable success or structured transport failure result.
         """
         return _test_ssh_connection(config, "Connected successfully using SFTP.")
 
+    @override
     def open_session(
         self,
         config: RemoteConnectionConfig,
@@ -75,13 +77,13 @@ class SFTPRemoteConnectionProvider(BaseRemoteConnectionProvider):
 
         Args:
             self:
-                Value supplied to this callable.
+                SFTP provider implementing the remote-provider contract.
             config:
-                Value supplied to this callable.
+                Persisted remote configuration for the sync workflow.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            _SshRemoteConnectionSession:
+                Reusable SSH-backed SFTP synchronization session.
         """
         return _SshRemoteConnectionSession(config=config, transport_label="SFTP")
 
@@ -100,6 +102,7 @@ class SCPRemoteConnectionProvider(BaseRemoteConnectionProvider):
         default_port=22,
     )
 
+    @override
     def test_connection(
         self,
         config: RemoteConnectionConfigInput,
@@ -108,16 +111,17 @@ class SCPRemoteConnectionProvider(BaseRemoteConnectionProvider):
 
         Args:
             self:
-                Value supplied to this callable.
+                SCP provider implementing the remote-provider contract.
             config:
-                Value supplied to this callable.
+                Validated connection fields to probe over SSH.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            RemoteConnectionTestResult:
+                Observable success or structured transport failure result.
         """
         return _test_ssh_connection(config, "Connected successfully using SCP.")
 
+    @override
     def open_session(
         self,
         config: RemoteConnectionConfig,
@@ -126,13 +130,13 @@ class SCPRemoteConnectionProvider(BaseRemoteConnectionProvider):
 
         Args:
             self:
-                Value supplied to this callable.
+                SCP provider implementing the remote-provider contract.
             config:
-                Value supplied to this callable.
+                Persisted remote configuration for the sync workflow.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            _SshRemoteConnectionSession:
+                Reusable SSH-backed SCP synchronization session.
         """
         return _SshRemoteConnectionSession(config=config, transport_label="SCP")
 

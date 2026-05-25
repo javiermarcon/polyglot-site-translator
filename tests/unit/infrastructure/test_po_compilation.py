@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from pathlib import Path
 import subprocess
@@ -282,6 +283,21 @@ def test_repository_strategy_delegates_to_shared_repository_compiler(
     assert compiled == 1
     assert failures == []
     assert po_file.with_suffix(".mo").exists()
+
+
+def test_repository_strategy_exposes_stateless_compilation_as_staticmethod() -> None:
+    """Verify the shared compilation strategy declares its stateless boundary.
+
+    Returns:
+        None:
+            The assertion prevents instance-independent implementation drift.
+    """
+    method = inspect.getattr_static(
+        RepositoryMOCompilationStrategy,
+        "compile_mo_files",
+    )
+
+    assert isinstance(method, staticmethod)
 
 
 def test_compile_with_repository_reports_per_file_failures(tmp_path: Path) -> None:

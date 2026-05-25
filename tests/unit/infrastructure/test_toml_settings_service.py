@@ -99,7 +99,7 @@ def test_save_settings_writes_toml_and_roundtrips_values(tmp_path: Path) -> None
             default_use_external_translator=False,
             default_use_translation_cache=False,
             default_only_fuzzy=True,
-            translation_cache_path="/tmp/polyglot-cache/translation-cache",
+            translation_cache_path="/workspace/polyglot-cache/translation-cache",
             default_dry_run=True,
             default_stats_only=True,
             default_report_inconsistencies=True,
@@ -123,7 +123,7 @@ def test_save_settings_writes_toml_and_roundtrips_values(tmp_path: Path) -> None
     assert reloaded_state.app_settings.default_only_fuzzy is True
     assert (
         reloaded_state.app_settings.translation_cache_path
-        == "/tmp/polyglot-cache/translation-cache"
+        == "/workspace/polyglot-cache/translation-cache"
     )
     assert reloaded_state.app_settings.default_dry_run is True
     assert reloaded_state.app_settings.default_stats_only is True
@@ -1000,10 +1000,10 @@ def test_resolve_windows_config_dir_uses_appdata(
         value:
             Structured value returned by this callable.
     """
-    monkeypatch.setenv("APPDATA", "/tmp/appdata")
+    monkeypatch.setenv("APPDATA", "/workspace/appdata")
 
     assert _resolve_windows_config_dir() == Path(
-        "/tmp/appdata/polyglot-site-translator"
+        "/workspace/appdata/polyglot-site-translator"
     )
 
 
@@ -1098,9 +1098,11 @@ def test_resolve_user_config_dir_uses_xdg_config_home(
         value:
             Structured value returned by this callable.
     """
-    monkeypatch.setenv("XDG_CONFIG_HOME", "/tmp/xdg")
+    monkeypatch.setenv("XDG_CONFIG_HOME", "/workspace/xdg")
 
-    assert _resolve_posix_config_dir() == Path("/tmp/xdg/polyglot-site-translator")
+    assert _resolve_posix_config_dir() == Path(
+        "/workspace/xdg/polyglot-site-translator"
+    )
 
 
 def test_resolve_posix_config_dir_uses_fallback(
@@ -1164,7 +1166,9 @@ def test_translation_helpers_reject_non_table_sections_directly() -> None:
         ControlledServiceError,
         match=r"The \[translation\] settings section must be a TOML table\.",
     ):
-        SETTINGS_MODULE._read_translation_cache_path({"translation": 3}, "/tmp/cache")
+        SETTINGS_MODULE._read_translation_cache_path(
+            {"translation": 3}, "/workspace/cache"
+        )
 
     with pytest.raises(
         ControlledServiceError,
@@ -1191,10 +1195,10 @@ def test_normalize_translation_cache_path_resolves_relative_paths() -> None:
     """
     normalized = SETTINGS_MODULE._normalize_translation_cache_path(
         "cache/translations",
-        default_directory=Path("/tmp/app-config"),
+        default_directory=Path("/workspace/app-config"),
     )
 
-    assert normalized == "/tmp/app-config/cache/translations"
+    assert normalized == "/workspace/app-config/cache/translations"
 
 
 def test_validate_sync_scope_settings_rejects_blank_framework_types_directly() -> None:

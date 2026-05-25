@@ -116,16 +116,13 @@ class FTPRemoteConnectionProvider(BaseRemoteConnectionProvider):
             transport_label="FTP",
         )
 
-    def _build_client(self) -> FTP:
-        """Build client.
-
-        Args:
-            self:
-                Value supplied to this callable.
+    @staticmethod
+    def _build_client() -> FTP:
+        """Create an unconnected standard-library FTP client.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            FTP:
+                Fresh client used for a connectivity test or a sync session.
         """
         return FTP()
 
@@ -205,16 +202,13 @@ class ExplicitFTPSRemoteConnectionProvider(BaseRemoteConnectionProvider):
             transport_label="FTPS",
         )
 
-    def _build_client(self) -> FTP_TLS:
-        """Build client.
-
-        Args:
-            self:
-                Value supplied to this callable.
+    @staticmethod
+    def _build_client() -> FTP_TLS:
+        """Create an unconnected explicit-TLS FTP client.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            FTP_TLS:
+                Fresh client used for a connectivity test or a sync session.
         """
         return FTP_TLS()
 

@@ -1005,10 +1005,10 @@ def test_frontend_shell_covers_remaining_po_route_and_settings_update_branches()
     shell.open_settings()
     assert shell.settings_state is not None
 
-    shell.set_settings_database_directory("/tmp/polyglot")
+    shell.set_settings_database_directory("/workspace/polyglot")
     shell.set_settings_database_filename("app.sqlite3")
     shell.set_settings_ui_language("es")
-    assert shell.settings_state.app_settings.database_directory == "/tmp/polyglot"
+    assert shell.settings_state.app_settings.database_directory == "/workspace/polyglot"
     assert shell.settings_state.app_settings.database_filename == "app.sqlite3"
     assert shell.settings_state.app_settings.ui_language == "es"
 

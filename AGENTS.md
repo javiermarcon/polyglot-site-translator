@@ -46,6 +46,11 @@ If a section does not apply, explicitly say so.
 - Do not use mutable global runtime state; use dependency injection, explicit state holders, or context-local state instead.
 - Do not call `next()` without an explicit fallback or a concrete exception path; handle missing values deliberately.
 - Do not leave instance-independent methods as instance methods; use `@staticmethod` when a method does not use `self` or class state.
+- Do not execute module-level initialization and then resume runtime imports;
+  apply runtime defaults inside an explicit factory before lazily importing
+  runtime-dependent modules.
+- Mark intentional instance-method implementations of inherited contracts with
+  `@typing.override` when their body does not otherwise consume instance state.
 - Do not introduce a new module or subsystem without updating repository documentation.
 - Do not introduce a new external dependency without declaring it in the `requirements/` directory using the repository split defined below.
 - Do not leave `README.md` or `README_es.md` outdated when a task changes behavior, installation, usage, testing commands, architecture visible to contributors, or user/developer-facing capabilities.
@@ -147,12 +152,16 @@ A task is not done unless all of the following are true:
 Before finishing any non-trivial change, verify explicitly:
 
 - Ruff passes.
+- Ruff preview check for stateless production methods passes:
+  `python -m ruff check --preview --select PLR6301 src`.
 - mypy passes.
 - The changed code still satisfies PEP8, PEP257, and PEP484 explicitly, not only “whatever the
   current tool defaults happen to enforce”.
 - The repository docstring audit passes, including private symbols and structured multi-line
   docstring requirements.
 - pytest passes for the affected scope.
+- `pre-commit run --all-files` passes, including the source import-order
+  regression guardrail.
 - Documentation is aligned with the final code.
 - New dependencies, if any, are declared in the correct `requirements/` file and nowhere inconsistent.
 - `README.md` and `README_es.md` are aligned with the final installation, usage, testing, configuration, and feature set affected by the task.
@@ -336,9 +345,14 @@ Examples:
 ```bash
 python -m ruff check .
 python -m ruff format --check .
+python -m ruff check --preview --select PLR6301 src
 python -m mypy src
 python tests/run_docstring_audit.py
 python -m pytest
+python -m behave
+python -m coverage run --branch -m pytest
+python -m coverage report --show-missing
+pre-commit run --all-files
 ```
 
 If additional commands become canonical, document them in:
@@ -394,7 +408,7 @@ For any non-trivial new or modified logic, unit tests must:
 - cover important edge cases
 - cover expected errors and exceptions
 - include regression tests for bug fixes
-- reach at least 99% coverage for the relevant unit-tested logic unless a narrow, explicit exception is justified
+- reach 100% coverage for the relevant unit-tested logic unless a narrow, explicit exception is justified
 
 For touched production modules, tests are also expected to cover all relevant:
 
@@ -411,7 +425,10 @@ Coverage work must be intentional, not incidental. Tests must explicitly exercis
 - operational failures
 - explicit exceptions and typed error paths
 
-The repository target is to keep coverage as close as possible to 99% for touched logic and to avoid leaving meaningful branches, methods, or helper behaviors untested. If any relevant branch, function, method, class behavior, or error path remains uncovered, that gap must be called out explicitly in the final report with a concrete reason.
+The repository target is 100% coverage for touched logic and no meaningful
+branches, methods, or helper behaviors left untested. If any relevant branch,
+function, method, class behavior, or error path remains uncovered, that gap
+must be called out explicitly in the final report with a concrete reason.
 
 Do not treat “some tests exist” as sufficient completion.
 A task is not done if meaningful branches and failure modes remain untested.

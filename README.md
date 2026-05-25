@@ -273,7 +273,9 @@ From the repository root:
 ```
 
 The graphical entrypoint uses real TOML settings and SQLite-backed
-`site_registry` services by default.
+`site_registry` services by default. Importing the public app factory has no
+configuration side effects; `create_kivy_app()` applies the safe Kivy file-log
+default immediately before it lazily loads the Kivy runtime.
 
 General settings are stored in `settings.toml` under the user config directory.
 For development or tests, override that directory with:
@@ -306,10 +308,14 @@ Recommended commands:
 ```bash
 .venv/bin/python -m ruff check .
 .venv/bin/python -m ruff format --check .
+.venv/bin/python -m ruff check --preview --select PLR6301 src
 .venv/bin/python -m mypy src tests features/steps
 .venv/bin/python tests/run_docstring_audit.py
 .venv/bin/python -m pytest
+.venv/bin/python -m coverage run --branch -m pytest
+.venv/bin/python -m coverage report --show-missing
 .venv/bin/python -m behave features/presentation/frontend_shell.feature features/presentation/settings.feature features/presentation/site_registry.feature features/presentation/framework_detection.feature features/presentation/remote_connections.feature features/presentation/sync.feature features/presentation/sync_filters.feature features/presentation/po_processing.feature
+.venv/bin/pre-commit run --all-files
 ```
 
 The repository follows mandatory BDD + TDD for non-trivial work:
@@ -341,6 +347,9 @@ When changing user-visible behavior, update both `README.md` and
 - expose public observation APIs instead of accessing protected members across
   class boundaries
 - avoid mutable global runtime state
+- do not resume imports after module-level runtime initialization
+- declare stateless methods with `@staticmethod` or intentional inherited
+  contract implementations with `@typing.override`
 - keep PEP8, PEP257, PEP484, Ruff, mypy, tests, and docstring audit green
 
 ## License

@@ -147,6 +147,9 @@ This repository follows a strict BDD + TDD workflow:
 
 Agents must not skip directly to implementation for non-trivial functionality.
 
+Static validation must include the source import-order regression test and
+`python -m ruff check --preview --select PLR6301 src`.
+
 ---
 
 ## Current frontend baseline
@@ -154,6 +157,9 @@ Agents must not skip directly to implementation for non-trivial functionality.
 The current Kivy frontend base is organized around:
 
 - `polyglot_site_translator/app.py` as the public GUI factory
+- `polyglot_site_translator/app.py` applies safe Kivy environment defaults only
+  when its factory runs, before lazily importing the Kivy application class;
+  importing the module is side-effect free
 - `polyglot_site_translator/bootstrap.py` for shell wiring
 - `polyglot_site_translator/presentation/frontend_shell.py` for stateful UI orchestration
 - `polyglot_site_translator/presentation/contracts.py` for UI-facing protocols
@@ -242,6 +248,14 @@ The frontend baseline now also includes:
 - `polib`-backed PO repository wiring in runtime frontend services (instead of fixed preview placeholders)
 
 When extending the frontend, keep new behavior behind those boundaries unless the architecture docs are intentionally updated.
+
+Quality-sensitive implementation rules:
+
+- stateless helpers are `@staticmethod`
+- intentional implementations of inherited instance contracts use
+  `@typing.override` when no instance state is otherwise needed
+- validation includes the import-order regression test and Ruff preview
+  `PLR6301` for production source
 
 ---
 

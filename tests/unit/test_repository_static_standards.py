@@ -11,9 +11,6 @@ NON_PYTEST_ASSERTION_ROOTS = (
     REPOSITORY_ROOT / "src",
     REPOSITORY_ROOT / "features",
 )
-SITE_REGISTRY_STEPS_PATH = (
-    REPOSITORY_ROOT / "features" / "steps" / ("site_registry_steps.py")
-)
 SYNC_STEPS_PATH = REPOSITORY_ROOT / "features" / "steps" / "sync_steps.py"
 KIVY_APP_PATH = (
     REPOSITORY_ROOT
@@ -152,16 +149,40 @@ def test_non_pytest_sources_do_not_use_global_statements() -> None:
     assert violations == []
 
 
-def test_site_registry_steps_do_not_hardcode_tmp_paths() -> None:
-    """Ensure site registry BDD steps use tempfile-managed paths.
+def test_test_and_bdd_sources_do_not_hardcode_tmp_paths() -> None:
+    """Ensure test and BDD sources use fixture-managed temporary paths.
 
     Returns:
         value:
-            None. The pytest assertion reports hardcoded temporary paths.
+            None. The pytest assertion reports source files containing
+            hardcoded temporary paths.
     """
-    source = SITE_REGISTRY_STEPS_PATH.read_text(encoding="utf-8")
+    temporary_root = "/" + "tmp"
+    var_temporary_root = "/var" + temporary_root
+    violations: list[str] = []
+    for path in _python_files(
+        (REPOSITORY_ROOT / "tests", REPOSITORY_ROOT / "features")
+    ):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and (
+                    node.value == temporary_root
+                    or node.value.startswith(f"{temporary_root}/")
+                    or node.value == var_temporary_root
+                    or node.value.startswith(f"{var_temporary_root}/")
+                )
+            ):
+                relative_path = path.relative_to(REPOSITORY_ROOT)
+                violations.append(f"{relative_path}:{node.lineno}")
+    for path in sorted((REPOSITORY_ROOT / "features").rglob("*.feature")):
+        source = path.read_text(encoding="utf-8")
+        if f'"{temporary_root}' in source or f'"{var_temporary_root}' in source:
+            violations.append(str(path.relative_to(REPOSITORY_ROOT)))
 
-    assert "/tmp" not in source
+    assert violations == []
 
 
 def test_sync_steps_use_public_progress_popup_api() -> None:

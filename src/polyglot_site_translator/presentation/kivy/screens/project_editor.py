@@ -1390,44 +1390,42 @@ class ProjectEditorScreen(BaseShellScreen):
             raise ValueError(msg)
         return state
 
-    def _require_text(self, field: TextInput | None) -> str:
-        """Validate and return text.
+    @staticmethod
+    def _require_text(field: TextInput | None) -> str:
+        """Return normalized text from an available editor input.
 
         Args:
-            self:
-                Value supplied to this callable.
             field:
-                Value supplied to this callable.
+                Required rendered text input from the editor form.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            str:
+                Trimmed field contents.
 
         Raises:
             ValueError:
-                Raised when this callable hits the corresponding error path.
+                Raised when the form field has not been rendered.
         """
         if field is None:
             msg = "Project editor input field is not available."
             raise ValueError(msg)
         return str(field.text).strip()
 
-    def _optional_text(self, field: TextInput | None) -> str:
-        """Handle optional text.
+    @staticmethod
+    def _optional_text(field: TextInput | None) -> str:
+        """Return normalized text for a rendered optional-value field.
 
         Args:
-            self:
-                Value supplied to this callable.
             field:
-                Value supplied to this callable.
+                Text input for an optional value once its form is rendered.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            str:
+                Trimmed field contents, which may be empty.
 
         Raises:
             ValueError:
-                Raised when this callable hits the corresponding error path.
+                Raised when the rendered form input is unavailable.
         """
         if field is None:
             msg = "Project editor input field is not available."
@@ -1642,28 +1640,27 @@ class ProjectEditorScreen(BaseShellScreen):
             != ""
         )
 
+    @staticmethod
     def _require_framework_value(
-        self,
         options: list[SettingsOptionViewModel],
         field: Spinner | None,
     ) -> str:
-        """Validate and return framework value.
+        """Map a rendered framework selection to its persisted value.
 
         Args:
-            self:
-                Value supplied to this callable.
             options:
-                Value supplied to this callable.
+                Supported framework labels and stored values.
             field:
-                Value supplied to this callable.
+                Required rendered framework selector.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            str:
+                Stored value matching the selected display label.
 
         Raises:
             ValueError:
-                Raised when this callable hits the corresponding error path.
+                Raised when the selector is unavailable or has an unsupported
+                label.
         """
         if field is None:
             msg = "Project editor input field is not available."

@@ -99,7 +99,9 @@ Possible areas under `src/`:
 Current frontend base:
 
 - `polyglot_site_translator/app.py`
-  Public Kivy app factory plus safe Kivy runtime defaults applied before importing Kivy-heavy modules.
+  Public Kivy app factory; factory execution applies safe Kivy runtime
+  defaults before lazily importing Kivy-heavy modules, without import-time
+  configuration mutation.
 
 - `polyglot_site_translator/__main__.py`
   Executable GUI module.
@@ -346,6 +348,9 @@ Current frontend coverage:
 - `features/presentation/po_processing.feature`
 - `features/steps/po_processing_steps.py`
 - `tests/unit/services/test_po_processing_service.py`
+- `tests/unit/test_source_quality_guardrails.py`
+  Regression coverage for source import ordering that is intentionally
+  stricter than the default linter configuration.
 
 If UI tests are added, they should remain isolated and clearly labeled.
 

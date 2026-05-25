@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import override
 
 from polyglot_site_translator.adapters.base import BaseFrameworkAdapter
 from polyglot_site_translator.domain.framework_detection.models import (
@@ -33,18 +34,21 @@ class WordPressFrameworkAdapter(BaseFrameworkAdapter):
     adapter_name: str = "wordpress_adapter"
     display_name: str = "WordPress"
 
+    @override
     def get_sync_scope(self, project_path: Path) -> AdapterSyncScope:
         """Return the default WordPress sync scope.
 
         Args:
             self:
-                Value supplied to this callable.
+                WordPress adapter implementing the framework scope contract.
             project_path:
-                Value supplied to this callable.
+                Registered project root. WordPress default rules are stable
+                and do not require reading this path.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            AdapterSyncScope:
+                Language, theme, and plugin inclusion rules for filtered
+                synchronization.
         """
         return AdapterSyncScope(
             filters=(

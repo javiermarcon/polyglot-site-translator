@@ -1903,7 +1903,7 @@ def test_project_sync_service_emit_failure_ignores_success_results() -> None:
             success=True,
             project_id="site-1",
             connection_type="sftp",
-            local_path="/tmp/project-sync",
+            local_path="/workspace/project-sync",
             summary=SyncSummary(
                 files_discovered=0,
                 files_downloaded=0,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import override
 
 from polyglot_site_translator.adapters.base import BaseFrameworkAdapter
 from polyglot_site_translator.adapters.common import read_text_if_present
@@ -54,18 +55,21 @@ class FlaskFrameworkAdapter(BaseFrameworkAdapter):
     adapter_name: str = "flask_adapter"
     display_name: str = "Flask"
 
+    @override
     def get_sync_scope(self, project_path: Path) -> AdapterSyncScope:
         """Return the default Flask sync scope.
 
         Args:
             self:
-                Value supplied to this callable.
+                Flask adapter implementing the framework scope contract.
             project_path:
-                Value supplied to this callable.
+                Registered project root. Flask-Babel default rules are stable
+                and do not require reading this path.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            AdapterSyncScope:
+                Translation and extraction-config inclusion rules plus
+                Python-environment exclusion rules.
         """
         return AdapterSyncScope(
             filters=(

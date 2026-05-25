@@ -164,7 +164,7 @@ def test_project_detail_hides_empty_available_actions_copy() -> None:
             id="site-1",
             name="Site",
             framework="Django",
-            local_path="/tmp/site",
+            local_path="/workspace/site",
             status="active",
         ),
         default_locale="en_US",
