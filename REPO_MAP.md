@@ -49,6 +49,8 @@ Update it whenever the structure changes.
   Canonical dependency declaration directory.
   Runtime dependencies belong in `requirements/base.txt`.
   Dev/test-only dependencies belong in `requirements/dev.txt`.
+  Optional Django compilemessages support is declared in
+  `requirements/django.txt`.
   New third-party dependencies must not be introduced outside this strategy.
 
 - `.github/`

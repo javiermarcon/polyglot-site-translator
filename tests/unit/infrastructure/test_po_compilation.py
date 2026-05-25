@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 import subprocess
 from subprocess import CalledProcessError, TimeoutExpired
@@ -21,6 +22,7 @@ from polyglot_site_translator.infrastructure.po_compilation import (
     DjangoCompileMessagesStrategy,
     FrameworkMOCompilationStrategyResolver,
     RepositoryMOCompilationStrategy,
+    _format_command_failure,
     _run_command,
     compile_with_repository,
 )
@@ -116,12 +118,15 @@ def test_django_strategy_runs_manage_py_compilemessages(tmp_path: Path) -> None:
 
 def test_django_strategy_falls_back_to_polib_when_compilemessages_fails(
     tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Verify Django compilation falls back to the shared polib strategy.
 
     Args:
         tmp_path:
             Temporary workspace supplied by pytest.
+        caplog:
+            Captured log records fixture.
 
     Returns:
         None.
@@ -129,19 +134,29 @@ def test_django_strategy_falls_back_to_polib_when_compilemessages_fails(
     (tmp_path / "manage.py").write_text("print('manage')\n", encoding="utf-8")
     po_file = _write_po(tmp_path / "locale" / "es" / "LC_MESSAGES" / "django.po")
     runner = RecordingRunner(
-        failure=CalledProcessError(returncode=1, cmd=("python", "manage.py"))
+        failure=CalledProcessError(
+            returncode=1,
+            cmd=("python", "manage.py"),
+            stderr=(
+                "Traceback (most recent call last):\n"
+                "ModuleNotFoundError: No module named 'django'\n"
+            ),
+        )
     )
     strategy = DjangoCompileMessagesStrategy(command_runner=runner)
 
-    compiled, failures = strategy.compile_mo_files(
-        site=_build_site(tmp_path, framework_type="django"),
-        files=(_build_po_file_data(po_file, tmp_path),),
-        fallback_repository=PolibPOCatalogRepository(),
-    )
+    with caplog.at_level(logging.WARNING):
+        compiled, failures = strategy.compile_mo_files(
+            site=_build_site(tmp_path, framework_type="django"),
+            files=(_build_po_file_data(po_file, tmp_path),),
+            fallback_repository=PolibPOCatalogRepository(),
+        )
 
     assert compiled == 1
     assert failures == []
     assert po_file.with_suffix(".mo").exists()
+    assert "ModuleNotFoundError: No module named 'django'" in caplog.text
+    assert "subprocess.CalledProcessError" not in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -316,6 +331,78 @@ def test_framework_compilation_resolver_uses_shared_strategy_by_default() -> Non
     strategy = resolver.resolve("flask")
 
     assert not isinstance(strategy, DjangoCompileMessagesStrategy)
+
+
+def test_format_command_failure_prefers_last_stderr_line() -> None:
+    """Verify subprocess warnings report the captured command stderr.
+
+    Returns:
+        None.
+    """
+    error = CalledProcessError(
+        returncode=1,
+        cmd=("python", "manage.py", "compilemessages"),
+        stderr=(
+            "Traceback (most recent call last):\n"
+            "ModuleNotFoundError: No module named 'django'\n"
+        ),
+    )
+
+    assert _format_command_failure(error) == (
+        "command exited with status 1; stderr="
+        "ModuleNotFoundError: No module named 'django'"
+    )
+
+
+def test_format_command_failure_uses_stdout_when_stderr_is_empty() -> None:
+    """Verify subprocess warnings fall back to captured stdout.
+
+    Returns:
+        None.
+    """
+    error = CalledProcessError(
+        returncode=2,
+        cmd=("python", "manage.py", "compilemessages"),
+        output="compilemessages failed\n",
+    )
+
+    assert _format_command_failure(error) == (
+        "command exited with status 2; stdout=compilemessages failed"
+    )
+
+
+def test_format_command_failure_reports_exit_status_without_captured_output() -> None:
+    """Verify subprocess warnings keep status when no output was captured.
+
+    Returns:
+        None.
+    """
+    error = CalledProcessError(
+        returncode=3,
+        cmd=("python", "manage.py", "compilemessages"),
+        stderr="\n",
+    )
+
+    assert _format_command_failure(error) == "command exited with status 3"
+
+
+def test_format_command_failure_reports_timeout_and_start_errors() -> None:
+    """Verify subprocess warnings report timeout and process start failures.
+
+    Returns:
+        None.
+    """
+    timeout = TimeoutExpired(
+        cmd=("python", "manage.py", "compilemessages"),
+        timeout=1.5,
+        stderr=b"still compiling\n",
+    )
+    start_error = OSError("cannot execute manage.py")
+
+    assert _format_command_failure(timeout) == (
+        "command timed out after 1.5 seconds; stderr=still compiling"
+    )
+    assert _format_command_failure(start_error) == "cannot execute manage.py"
 
 
 def test_run_command_uses_bounded_argument_list_subprocess(

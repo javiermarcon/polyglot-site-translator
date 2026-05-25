@@ -82,6 +82,9 @@ include a manual check that:
 - both files describe the same current behavior, setup, commands, and visible
   capabilities affected by the patch
 
+Optional dependency files such as `requirements/django.txt` must be kept
+documented when tests or workflows rely on optional framework tooling.
+
 ---
 
 ## Testing layers

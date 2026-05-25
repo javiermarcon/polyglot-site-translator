@@ -290,6 +290,18 @@ python -m venv .venv
 pip install -r requirements/dev.txt
 ```
 
+Para proyectos Django que deban compilar `.mo` con
+`manage.py compilemessages` desde el entorno virtual de esta aplicación,
+instalar el conjunto opcional de dependencias Django:
+
+```bash
+pip install -r requirements/django.txt
+```
+
+Si Django no está instalado o `compilemessages` falla, el workflow registra el
+motivo capturado del subprocess y cae al compilador compartido basado en
+`polib`.
+
 En Windows:
 
 ```bash

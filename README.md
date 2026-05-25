@@ -253,6 +253,17 @@ python -m pip install -r requirements/dev.txt
 
 Kivy may require OS-level graphical dependencies depending on your platform.
 
+For Django projects that should compile MO files through
+`manage.py compilemessages` from this application's virtual environment,
+install the optional Django dependency set:
+
+```bash
+python -m pip install -r requirements/django.txt
+```
+
+If Django is not installed or `compilemessages` fails, the workflow logs the
+captured subprocess reason and falls back to the shared `polib` compiler.
+
 ## Running The App
 
 From the repository root:

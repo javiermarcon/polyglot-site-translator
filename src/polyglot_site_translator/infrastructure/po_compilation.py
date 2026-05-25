@@ -160,12 +160,12 @@ class DjangoCompileMessagesStrategy:
             OSError,
             subprocess.CalledProcessError,
             subprocess.TimeoutExpired,
-        ):
+        ) as error:
             LOGGER.warning(
                 "Django compilemessages failed for site '%s'; falling back to "
-                "shared polib MO compilation.",
+                "shared polib MO compilation; reason=%s",
                 site.id,
-                exc_info=True,
+                _format_command_failure(error),
             )
             return compile_with_repository(
                 repository=fallback_repository,
@@ -281,3 +281,76 @@ def _run_command(
         text=True,
         timeout=timeout_seconds,
     )
+
+
+def _format_command_failure(
+    error: OSError | subprocess.CalledProcessError | subprocess.TimeoutExpired,
+) -> str:
+    """Return a concise operator-facing subprocess failure reason.
+
+    Args:
+        error:
+            Concrete process-start, non-zero exit, or timeout failure raised by
+            the Django ``compilemessages`` command runner.
+
+    Returns:
+        Human-readable reason that prefers captured subprocess stderr/stdout
+        over Python's wrapper traceback.
+    """
+    if isinstance(error, subprocess.CalledProcessError):
+        detail = _captured_process_detail(stderr=error.stderr, stdout=error.output)
+        if detail:
+            return f"command exited with status {error.returncode}; {detail}"
+        return f"command exited with status {error.returncode}"
+    if isinstance(error, subprocess.TimeoutExpired):
+        detail = _captured_process_detail(stderr=error.stderr, stdout=error.output)
+        if detail:
+            return f"command timed out after {error.timeout} seconds; {detail}"
+        return f"command timed out after {error.timeout} seconds"
+    return str(error)
+
+
+def _captured_process_detail(
+    *,
+    stderr: str | bytes | None,
+    stdout: str | bytes | None,
+) -> str:
+    """Extract the most useful captured process output line.
+
+    Args:
+        stderr:
+            Captured standard error, when available.
+        stdout:
+            Captured standard output, when available.
+
+    Returns:
+        A prefixed final non-empty stderr or stdout line. Empty captured output
+        returns an empty string.
+    """
+    stderr_line = _last_non_empty_output_line(stderr)
+    if stderr_line:
+        return f"stderr={stderr_line}"
+    stdout_line = _last_non_empty_output_line(stdout)
+    if stdout_line:
+        return f"stdout={stdout_line}"
+    return ""
+
+
+def _last_non_empty_output_line(output: str | bytes | None) -> str:
+    """Return the final non-empty line from captured process output.
+
+    Args:
+        output:
+            Captured process output as text, bytes, or ``None``.
+
+    Returns:
+        Final stripped non-empty line, or an empty string when there is no
+        useful output.
+    """
+    if output is None:
+        return ""
+    text = output.decode(errors="replace") if isinstance(output, bytes) else output
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines:
+        return ""
+    return lines[-1]
