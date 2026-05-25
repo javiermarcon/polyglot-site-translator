@@ -275,12 +275,13 @@ El workflow de calidad del repositorio debe validar explícitamente:
 
 - `python -m ruff check .`
 - `python -m ruff format --check .`
-- `python -m ruff check --preview --select PLR6301 src`
-- `python -m mypy src tests features/steps`
+- `python -m ruff check --preview --select PLR6301 .`
+- `python -m mypy .`
 - `python tests/run_docstring_audit.py`
 - `python -m pytest`
-- `python -m coverage run --branch -m pytest`
-- `python -m coverage report --show-missing`
+- `python -m coverage run -m pytest`
+- `python -m coverage report`
+- `python -m coverage html`
 - `pre-commit run --all-files`
 
 El auditor de docstrings falla si cualquier clase, función o método, público o privado, queda sin
@@ -383,13 +384,14 @@ Comandos recomendados:
 ```bash
 .venv/bin/python -m ruff check .
 .venv/bin/python -m ruff format --check .
-.venv/bin/python -m ruff check --preview --select PLR6301 src
-.venv/bin/python -m mypy src tests features/steps
+.venv/bin/python -m ruff check --preview --select PLR6301 .
+.venv/bin/mypy .
 .venv/bin/python tests/run_docstring_audit.py
 .venv/bin/python -m pytest
-.venv/bin/python -m coverage run --branch -m pytest
-.venv/bin/python -m coverage report --show-missing
-.venv/bin/python -m behave features/presentation/frontend_shell.feature features/presentation/settings.feature features/presentation/site_registry.feature features/presentation/framework_detection.feature features/presentation/remote_connections.feature features/presentation/sync.feature features/presentation/sync_filters.feature features/presentation/po_processing.feature
+.venv/bin/coverage run -m pytest
+.venv/bin/coverage report
+.venv/bin/coverage html
+.venv/bin/behave
 .venv/bin/pre-commit run --all-files
 ```
 

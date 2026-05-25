@@ -64,7 +64,7 @@ Interpretation for this repository:
 - Apply environment defaults and similar runtime mutations inside an explicit
   entrypoint factory before a documented lazy import.
 - Validate these rules with the source import-order regression test and
-  `ruff --preview --select PLR6301 src`.
+  `ruff --preview --select PLR6301 .`.
 
 ---
 

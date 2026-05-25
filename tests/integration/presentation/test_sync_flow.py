@@ -242,15 +242,13 @@ class StubSyncProvider:
         finally:
             session.close(progress_callback)
 
+    @staticmethod
     def test_connection(
-        self,
         config: RemoteConnectionConfigInput,
     ) -> RemoteConnectionTestResult:
         """Verify connection.
 
         Args:
-            self:
-                Value supplied to this callable.
             config:
                 Value supplied to this callable.
 

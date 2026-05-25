@@ -102,8 +102,8 @@ class StubRemoteConnectionProvider:
             error_code=self.result.error_code,
         )
 
+    @staticmethod
     def list_remote_files(
-        self,
         config: RemoteConnectionConfig,
         progress_callback: Callable[[SyncProgressEvent], None] | None = None,
         *,
@@ -112,8 +112,6 @@ class StubRemoteConnectionProvider:
         """Handle list remote files.
 
         Args:
-            self:
-                Value supplied to this callable.
             config:
                 Value supplied to this callable.
             progress_callback:
@@ -165,8 +163,8 @@ class StubRemoteConnectionProvider:
         msg = f"open_session not used in this BDD provider for {config.connection_type}"
         raise AssertionError(msg)
 
+    @staticmethod
     def download_file(
-        self,
         config: RemoteConnectionConfig,
         remote_path: str,
         progress_callback: Callable[[SyncProgressEvent], None] | None = None,
@@ -174,8 +172,6 @@ class StubRemoteConnectionProvider:
         """Handle download file.
 
         Args:
-            self:
-                Value supplied to this callable.
             config:
                 Value supplied to this callable.
             remote_path:

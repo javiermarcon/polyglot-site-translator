@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 import subprocess
 from subprocess import CalledProcessError, TimeoutExpired
+from typing import override
 
 import polib
 import pytest
@@ -536,6 +537,7 @@ class FailingCompileRepository(PolibPOCatalogRepository):
         None: This type does not declare class-level attributes.
     """
 
+    @override
     def compile_mo_file(self, file_data: POFileData) -> None:
         """Raise a concrete PO compilation failure for one file.
 

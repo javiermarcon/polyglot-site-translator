@@ -71,12 +71,11 @@ class _ServiceStub:
             raise SiteRegistryNotFoundError(msg)
         return self.site
 
-    def detect_framework(self, project_path: str) -> FrameworkDetectionResult:
+    @staticmethod
+    def detect_framework(project_path: str) -> FrameworkDetectionResult:
         """Handle detect framework.
 
         Args:
-            self:
-                Value supplied to this callable.
             project_path:
                 Value supplied to this callable.
 

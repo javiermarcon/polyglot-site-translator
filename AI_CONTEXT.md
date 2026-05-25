@@ -148,7 +148,7 @@ This repository follows a strict BDD + TDD workflow:
 Agents must not skip directly to implementation for non-trivial functionality.
 
 Static validation must include the source import-order regression test and
-`python -m ruff check --preview --select PLR6301 src`.
+`python -m ruff check --preview --select PLR6301 .`.
 
 ---
 
@@ -255,7 +255,7 @@ Quality-sensitive implementation rules:
 - intentional implementations of inherited instance contracts use
   `@typing.override` when no instance state is otherwise needed
 - validation includes the import-order regression test and Ruff preview
-  `PLR6301` for production source
+  `PLR6301` for all repository Python code
 
 ---
 

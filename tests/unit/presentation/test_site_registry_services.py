@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, cast, override
 
 import polib
 import pytest
@@ -297,6 +297,7 @@ class PersistenceFailingRepository(InMemorySiteRegistryRepository):
         None: This type does not declare class-level attributes.
     """
 
+    @override
     def list_sites(self) -> list[RegisteredSite]:
         """Handle list sites.
 
@@ -315,6 +316,7 @@ class PersistenceFailingRepository(InMemorySiteRegistryRepository):
         msg = "SQLite site registry read failed."
         raise SiteRegistryPersistenceError(msg)
 
+    @override
     def get_site(self, site_id: str) -> RegisteredSite:
         """Handle get site.
 
@@ -350,15 +352,13 @@ class SuccessfulSFTPProvider:
         default_port=22,
     )
 
+    @staticmethod
     def test_connection(
-        self,
         config: RemoteConnectionConfigInput,
     ) -> RemoteConnectionTestResult:
         """Verify connection.
 
         Args:
-            self:
-                Value supplied to this callable.
             config:
                 Value supplied to this callable.
 
@@ -375,8 +375,8 @@ class SuccessfulSFTPProvider:
             error_code=None,
         )
 
+    @staticmethod
     def list_remote_files(
-        self,
         config: RemoteConnectionConfig,
         progress_callback: Callable[[SyncProgressEvent], None] | None = None,
         *,
@@ -385,8 +385,6 @@ class SuccessfulSFTPProvider:
         """Handle list remote files.
 
         Args:
-            self:
-                Value supplied to this callable.
             config:
                 Value supplied to this callable.
             progress_callback:
@@ -438,8 +436,8 @@ class SuccessfulSFTPProvider:
         msg = f"open_session not used in this test for {config.connection_type}"
         raise AssertionError(msg)
 
+    @staticmethod
     def download_file(
-        self,
         config: RemoteConnectionConfig,
         remote_path: str,
         progress_callback: Callable[[SyncProgressEvent], None] | None = None,
@@ -447,8 +445,6 @@ class SuccessfulSFTPProvider:
         """Handle download file.
 
         Args:
-            self:
-                Value supplied to this callable.
             config:
                 Value supplied to this callable.
             remote_path:
@@ -532,16 +528,14 @@ class SyncStub:
         None: This type does not declare class-level attributes.
     """
 
+    @staticmethod
     def sync_remote_to_local(
-        self,
         site: RegisteredSite,
         progress_callback: Callable[[SyncProgressEvent], None] | None = None,
     ) -> SyncResult:
         """Handle sync remote to local.
 
         Args:
-            self:
-                Value supplied to this callable.
             site:
                 Value supplied to this callable.
             progress_callback:
@@ -942,6 +936,7 @@ def test_management_service_wraps_build_create_configuration_errors(
             None: This type does not declare class-level attributes.
         """
 
+        @override
         def load_settings(self) -> SettingsStateViewModel:
             """Handle load settings.
 
@@ -998,6 +993,7 @@ def test_management_service_wraps_settings_load_errors_for_create_editor(
             None: This type does not declare class-level attributes.
         """
 
+        @override
         def load_settings(self) -> SettingsStateViewModel:
             """Handle load settings.
 
@@ -1082,6 +1078,7 @@ def test_management_service_wraps_domain_conflicts(tmp_path: Path) -> None:
             None: This type does not declare class-level attributes.
         """
 
+        @override
         def create_site(self, site: RegisteredSite) -> RegisteredSite:
             """Handle create site.
 
@@ -2929,6 +2926,7 @@ def test_catalog_service_wraps_framework_detection_ambiguity() -> None:
             None: This type does not declare class-level attributes.
         """
 
+        @override
         def detect_framework(self, project_path: str) -> FrameworkDetectionResult:
             """Handle detect framework.
 

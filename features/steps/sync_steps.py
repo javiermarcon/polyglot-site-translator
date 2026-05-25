@@ -343,15 +343,13 @@ class ScenarioSyncProvider:
     upload_failing_hosts: dict[str, str] = field(default_factory=dict)
     created_remote_directories: list[str] = field(default_factory=list)
 
+    @staticmethod
     def test_connection(
-        self,
         config: RemoteConnectionConfigInput,
     ) -> RemoteConnectionTestResult:
         """Verify connection.
 
         Args:
-            self:
-                Value supplied to this callable.
             config:
                 Value supplied to this callable.
 

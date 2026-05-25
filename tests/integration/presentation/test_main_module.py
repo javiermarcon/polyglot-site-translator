@@ -34,12 +34,9 @@ def test_main_function_runs_the_created_app(monkeypatch: MonkeyPatch) -> None:
             None: This type does not declare class-level attributes.
         """
 
-        def run(self) -> None:
+        @staticmethod
+        def run() -> None:
             """Handle run.
-
-            Args:
-                self:
-                    Value supplied to this callable.
 
             Returns:
                 value:
@@ -86,12 +83,9 @@ def test_running_module_as_main_delegates_runtime_setup_to_factory(
             None: This type does not declare class-level attributes.
         """
 
-        def run(self) -> None:
+        @staticmethod
+        def run() -> None:
             """Handle run.
-
-            Args:
-                self:
-                    Value supplied to this callable.
 
             Returns:
                 value:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
-from typing import Any, cast
+from typing import Any, cast, override
 
 import pytest
 
@@ -51,6 +51,7 @@ class ResetFailingSettingsService(InMemorySettingsService):
         None: This type does not declare class-level attributes.
     """
 
+    @override
     def reset_settings(self) -> SettingsStateViewModel:
         """Handle reset settings.
 
@@ -77,12 +78,9 @@ class FailingCatalogService:
         None: This type does not declare class-level attributes.
     """
 
-    def list_projects(self) -> list[ProjectSummaryViewModel]:
+    @staticmethod
+    def list_projects() -> list[ProjectSummaryViewModel]:
         """Handle list projects.
-
-        Args:
-            self:
-                Value supplied to this callable.
 
         Returns:
             value:
@@ -95,12 +93,11 @@ class FailingCatalogService:
         msg = "SQLite site registry is temporarily unavailable."
         raise ControlledServiceError(msg)
 
-    def get_project_detail(self, project_id: str) -> ProjectDetailViewModel:
+    @staticmethod
+    def get_project_detail(project_id: str) -> ProjectDetailViewModel:
         """Handle get project detail.
 
         Args:
-            self:
-                Value supplied to this callable.
             project_id:
                 Value supplied to this callable.
 
@@ -123,12 +120,9 @@ class FailingRegistryService:
         None: This type does not declare class-level attributes.
     """
 
-    def build_create_project_editor(self) -> ProjectEditorStateViewModel:
+    @staticmethod
+    def build_create_project_editor() -> ProjectEditorStateViewModel:
         """Handle build create project editor.
-
-        Args:
-            self:
-                Value supplied to this callable.
 
         Returns:
             value:
@@ -141,12 +135,11 @@ class FailingRegistryService:
         msg = "Create workflow unavailable."
         raise ControlledServiceError(msg)
 
-    def build_edit_project_editor(self, project_id: str) -> ProjectEditorStateViewModel:
+    @staticmethod
+    def build_edit_project_editor(project_id: str) -> ProjectEditorStateViewModel:
         """Handle build edit project editor.
 
         Args:
-            self:
-                Value supplied to this callable.
             project_id:
                 Value supplied to this callable.
 
@@ -161,12 +154,11 @@ class FailingRegistryService:
         msg = f"Edit workflow unavailable for {project_id}."
         raise ControlledServiceError(msg)
 
-    def create_project(self, editor: SiteEditorViewModel) -> ProjectDetailViewModel:
+    @staticmethod
+    def create_project(editor: SiteEditorViewModel) -> ProjectDetailViewModel:
         """Handle create project.
 
         Args:
-            self:
-                Value supplied to this callable.
             editor:
                 Value supplied to this callable.
 
@@ -181,16 +173,14 @@ class FailingRegistryService:
         msg = f"Project could not be created for {editor.name}."
         raise ControlledServiceError(msg)
 
+    @staticmethod
     def update_project(
-        self,
         project_id: str,
         editor: SiteEditorViewModel,
     ) -> ProjectDetailViewModel:
         """Handle update project.
 
         Args:
-            self:
-                Value supplied to this callable.
             project_id:
                 Value supplied to this callable.
             editor:
@@ -207,15 +197,13 @@ class FailingRegistryService:
         msg = f"Project could not be updated for {project_id}."
         raise ControlledServiceError(msg)
 
+    @staticmethod
     def test_remote_connection(
-        self,
         editor: SiteEditorViewModel,
     ) -> RemoteConnectionTestResultViewModel:
         """Verify remote connection.
 
         Args:
-            self:
-                Value supplied to this callable.
             editor:
                 Value supplied to this callable.
 
@@ -263,6 +251,7 @@ class FailingAuditAndPOWorkflowService(StubProjectWorkflowService):
         None: This type does not declare class-level attributes.
     """
 
+    @override
     def start_audit(self, project_id: str) -> AuditSummaryViewModel:
         """Handle start audit.
 
@@ -283,6 +272,7 @@ class FailingAuditAndPOWorkflowService(StubProjectWorkflowService):
         msg = f"Audit failed for {project_id}."
         raise ControlledServiceError(msg)
 
+    @override
     def start_po_processing(
         self,
         project_id: str,
@@ -320,6 +310,7 @@ class FailingSaveSettingsService(InMemorySettingsService):
         None: This type does not declare class-level attributes.
     """
 
+    @override
     def save_settings(
         self, app_settings: AppSettingsViewModel
     ) -> SettingsStateViewModel:

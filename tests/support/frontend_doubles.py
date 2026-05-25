@@ -215,12 +215,9 @@ class FailingSiteRegistryCatalogService:
         None: This type does not declare class-level attributes.
     """
 
-    def list_projects(self) -> list[ProjectSummaryViewModel]:
+    @staticmethod
+    def list_projects() -> list[ProjectSummaryViewModel]:
         """Handle list projects.
-
-        Args:
-            self:
-                Value supplied to this callable.
 
         Returns:
             value:
@@ -233,12 +230,11 @@ class FailingSiteRegistryCatalogService:
         msg = "SQLite site registry is temporarily unavailable."
         raise ControlledServiceError(msg)
 
-    def get_project_detail(self, project_id: str) -> ProjectDetailViewModel:
+    @staticmethod
+    def get_project_detail(project_id: str) -> ProjectDetailViewModel:
         """Handle get project detail.
 
         Args:
-            self:
-                Value supplied to this callable.
             project_id:
                 Value supplied to this callable.
 
@@ -523,12 +519,9 @@ class InMemoryProjectRegistryManagementService:
 
     catalog: InMemoryProjectCatalogService
 
-    def build_create_project_editor(self) -> ProjectEditorStateViewModel:
+    @staticmethod
+    def build_create_project_editor() -> ProjectEditorStateViewModel:
         """Handle build create project editor.
-
-        Args:
-            self:
-                Value supplied to this callable.
 
         Returns:
             value:
@@ -664,15 +657,13 @@ class InMemoryProjectRegistryManagementService:
         self.catalog.projects = updated_projects
         return _build_project_detail_from_editor(updated_project, editor)
 
+    @staticmethod
     def test_remote_connection(
-        self,
         editor: SiteEditorViewModel,
     ) -> RemoteConnectionTestResultViewModel:
         """Verify remote connection.
 
         Args:
-            self:
-                Value supplied to this callable.
             editor:
                 Value supplied to this callable.
 

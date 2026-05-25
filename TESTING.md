@@ -62,13 +62,14 @@ Canonical validation commands now include:
 
 - `python -m ruff check .`
 - `python -m ruff format --check .`
-- `python -m ruff check --preview --select PLR6301 src`
-- `python -m mypy src tests features/steps`
+- `python -m ruff check --preview --select PLR6301 .`
+- `python -m mypy .`
 - `python tests/run_docstring_audit.py`
 - `python -m pytest`
 - `python -m behave`
-- `python -m coverage run --branch -m pytest`
-- `python -m coverage report --show-missing`
+- `python -m coverage run -m pytest`
+- `python -m coverage report`
+- `python -m coverage html`
 - `pre-commit run --all-files`
 
 Static regression coverage must keep Python `assert` statements limited to
@@ -80,7 +81,7 @@ Integration tests and BDD steps must exercise public APIs rather than protected
 members of client classes.
 The pre-commit source guardrail must reject module imports that resume after
 runtime module-level statements, and Ruff's preview `PLR6301` rule must reject
-unclassified instance-independent methods under `src/`.
+unclassified instance-independent methods throughout the repository.
 
 Documentation validation for user-visible or developer-visible changes must
 include a manual check that:

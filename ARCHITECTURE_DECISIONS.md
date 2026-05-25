@@ -551,4 +551,4 @@ contract overrides.
 - Stateless helpers use `@staticmethod`; implementations retained as instance
   contract methods use `@typing.override`.
 - Pre-commit runs the import-order regression guardrail and Ruff preview
-  `PLR6301` over production source.
+  `PLR6301` over all repository Python code.

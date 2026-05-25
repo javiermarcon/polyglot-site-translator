@@ -152,8 +152,8 @@ A task is not done unless all of the following are true:
 Before finishing any non-trivial change, verify explicitly:
 
 - Ruff passes.
-- Ruff preview check for stateless production methods passes:
-  `python -m ruff check --preview --select PLR6301 src`.
+- Ruff preview check for stateless methods passes repository-wide:
+  `python -m ruff check --preview --select PLR6301 .`.
 - mypy passes.
 - The changed code still satisfies PEP8, PEP257, and PEP484 explicitly, not only “whatever the
   current tool defaults happen to enforce”.
@@ -345,13 +345,14 @@ Examples:
 ```bash
 python -m ruff check .
 python -m ruff format --check .
-python -m ruff check --preview --select PLR6301 src
-python -m mypy src
+python -m ruff check --preview --select PLR6301 .
+python -m mypy .
 python tests/run_docstring_audit.py
 python -m pytest
 python -m behave
-python -m coverage run --branch -m pytest
-python -m coverage report --show-missing
+python -m coverage run -m pytest
+python -m coverage report
+python -m coverage html
 pre-commit run --all-files
 ```
 
