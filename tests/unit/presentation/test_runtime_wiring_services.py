@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -21,22 +22,22 @@ from polyglot_site_translator.presentation.view_models import SiteEditorViewMode
 from polyglot_site_translator.services.remote_connections import RemoteConnectionService
 from tests.support.frontend_doubles import (
     FailingSiteRegistryCatalogService,
+    InMemoryProjectRegistryManagementService,
     build_seeded_services,
 )
 
 
 def _build_editor(*, connection_type: str, remote_host: str) -> SiteEditorViewModel:
-    """Handle build editor.
+    """Build a site editor draft for remote-connection tests.
 
     Args:
         connection_type:
-            Value supplied to this callable.
+            Remote connection type selected by the operator.
         remote_host:
-            Value supplied to this callable.
+            Remote host value entered by the operator.
 
     Returns:
-        value:
-            Structured value returned by this callable.
+        Site editor view model with deterministic defaults for the test.
     """
     return SiteEditorViewModel(
         site_id=None,
@@ -54,18 +55,27 @@ def _build_editor(*, connection_type: str, remote_host: str) -> SiteEditorViewMo
     )
 
 
+def _seeded_registry() -> InMemoryProjectRegistryManagementService:
+    """Return the concrete seeded registry test double.
+
+    Returns:
+        Concrete registry management test double used by seeded services.
+    """
+    services = build_seeded_services()
+    return cast(InMemoryProjectRegistryManagementService, services.registry)
+
+
 def test_seeded_registry_fake_reports_success_for_configured_remote_connection() -> (
     None
 ):
-    """Verify seeded registry fake reports success for configured remote connection.
+    """Verify seeded registry fake reports success for configured connection.
 
     Returns:
-        value:
-            Structured value returned by this callable.
+        None.
     """
-    services = build_seeded_services()
+    registry = _seeded_registry()
 
-    result = services.registry.test_remote_connection(
+    result = registry.test_remote_connection(
         _build_editor(connection_type="ftp", remote_host="ftp.example.com")
     )
 
@@ -73,18 +83,15 @@ def test_seeded_registry_fake_reports_success_for_configured_remote_connection()
     assert result.error_code is None
 
 
-def test_seeded_registry_fake_reports_invalid_configur_0ea9() -> None:
+def test_seeded_registry_fake_reports_invalid_configuration_without_remote() -> None:
     """Verify seeded registry fake reports invalid configuration without remote.
 
-    connection.
-
     Returns:
-        value:
-            Structured value returned by this callable.
+        None.
     """
-    services = build_seeded_services()
+    registry = _seeded_registry()
 
-    result = services.registry.test_remote_connection(
+    result = registry.test_remote_connection(
         _build_editor(connection_type="none", remote_host="")
     )
 
@@ -103,11 +110,10 @@ def test_runtime_services_allow_catalog_replacement_with_failure_double(
 
     Args:
         tmp_path:
-            Value supplied to this callable.
+            Temporary directory supplied by pytest.
 
     Returns:
-        value:
-            Structured value returned by this callable.
+        None.
     """
     settings_service = build_default_settings_service(config_dir=tmp_path / "config")
 
@@ -123,17 +129,14 @@ def test_runtime_services_allow_catalog_replacement_with_failure_double(
 def test_build_default_frontend_services_accepts_injected_remote_connection_service(
     tmp_path: Path,
 ) -> None:
-    """Verify build default frontend services accepts injected remote connection.
-
-    service.
+    """Verify runtime wiring accepts an injected remote connection service.
 
     Args:
         tmp_path:
-            Value supplied to this callable.
+            Temporary directory supplied by pytest.
 
     Returns:
-        value:
-            Structured value returned by this callable.
+        None.
     """
     settings_service = build_default_settings_service(config_dir=tmp_path / "config")
     injected_remote_service = RemoteConnectionService(
@@ -152,8 +155,7 @@ def test_failing_site_registry_catalog_service_raises_controlled_errors() -> Non
     """Verify failing site registry catalog service raises controlled errors.
 
     Returns:
-        value:
-            Structured value returned by this callable.
+        None.
     """
     service = FailingSiteRegistryCatalogService()
 
