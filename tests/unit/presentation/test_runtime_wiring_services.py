@@ -17,7 +17,10 @@ from polyglot_site_translator.presentation.errors import ControlledServiceError
 from polyglot_site_translator.presentation.runtime_wiring import (
     build_default_frontend_services,
 )
-from polyglot_site_translator.presentation.view_models import SiteEditorViewModel
+from polyglot_site_translator.presentation.view_models import (
+    RemoteConnectionTestResultViewModel,
+    SiteEditorViewModel,
+)
 from polyglot_site_translator.services.remote_connections import RemoteConnectionService
 from tests.support.frontend_doubles import (
     FailingSiteRegistryCatalogService,
@@ -53,22 +56,32 @@ def _build_editor(*, connection_type: str, remote_host: str) -> SiteEditorViewMo
     )
 
 
-def test_seeded_registry_fake_reports_success_for_configured_remote_connection() -> (
-    None
-):
+def _test_remote_connection(
+    editor: SiteEditorViewModel,
+) -> RemoteConnectionTestResultViewModel:
+    """Call the concrete registry test double with a typed return contract.
+
+    Args:
+        editor:
+            Site editor draft used to validate the remote connection behavior.
+
+    Returns:
+        Remote connection test result produced by the concrete test double.
+    """
+    return InMemoryProjectRegistryManagementService.test_remote_connection(editor)
+
+
+def test_seeded_registry_fake_reports_success_for_configured_remote_connection() -> None:
     """Verify seeded registry fake reports success for configured connection.
 
     Returns:
         None.
     """
     editor = _build_editor(connection_type="ftp", remote_host="ftp.example.com")
+    result = _test_remote_connection(editor)
 
-    assert InMemoryProjectRegistryManagementService.test_remote_connection(
-        editor
-    ).success is True
-    assert InMemoryProjectRegistryManagementService.test_remote_connection(
-        editor
-    ).error_code is None
+    assert result.success is True
+    assert result.error_code is None
 
 
 def test_seeded_registry_fake_reports_invalid_configuration_without_remote() -> None:
@@ -78,15 +91,12 @@ def test_seeded_registry_fake_reports_invalid_configuration_without_remote() -> 
         None.
     """
     editor = _build_editor(connection_type="none", remote_host="")
+    result = _test_remote_connection(editor)
 
-    assert InMemoryProjectRegistryManagementService.test_remote_connection(
-        editor
-    ).success is False
-    assert InMemoryProjectRegistryManagementService.test_remote_connection(
-        editor
-    ).error_code == "invalid_remote_config"
+    assert result.success is False
+    assert result.error_code == "invalid_remote_config"
     assert (
-        InMemoryProjectRegistryManagementService.test_remote_connection(editor).message
+        result.message
         == "Remote connection test requires a configured remote connection."
     )
 
