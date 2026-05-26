@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
 
 import pytest
 
@@ -23,7 +22,6 @@ from polyglot_site_translator.services.remote_connections import RemoteConnectio
 from tests.support.frontend_doubles import (
     FailingSiteRegistryCatalogService,
     InMemoryProjectRegistryManagementService,
-    build_seeded_services,
 )
 
 
@@ -55,16 +53,6 @@ def _build_editor(*, connection_type: str, remote_host: str) -> SiteEditorViewMo
     )
 
 
-def _seeded_registry() -> InMemoryProjectRegistryManagementService:
-    """Return the concrete seeded registry test double.
-
-    Returns:
-        Concrete registry management test double used by seeded services.
-    """
-    services = build_seeded_services()
-    return cast(InMemoryProjectRegistryManagementService, services.registry)
-
-
 def test_seeded_registry_fake_reports_success_for_configured_remote_connection() -> (
     None
 ):
@@ -73,14 +61,14 @@ def test_seeded_registry_fake_reports_success_for_configured_remote_connection()
     Returns:
         None.
     """
-    registry = _seeded_registry()
+    editor = _build_editor(connection_type="ftp", remote_host="ftp.example.com")
 
-    result = registry.test_remote_connection(
-        _build_editor(connection_type="ftp", remote_host="ftp.example.com")
-    )
-
-    assert result.success is True
-    assert result.error_code is None
+    assert InMemoryProjectRegistryManagementService.test_remote_connection(
+        editor
+    ).success is True
+    assert InMemoryProjectRegistryManagementService.test_remote_connection(
+        editor
+    ).error_code is None
 
 
 def test_seeded_registry_fake_reports_invalid_configuration_without_remote() -> None:
@@ -89,16 +77,16 @@ def test_seeded_registry_fake_reports_invalid_configuration_without_remote() -> 
     Returns:
         None.
     """
-    registry = _seeded_registry()
+    editor = _build_editor(connection_type="none", remote_host="")
 
-    result = registry.test_remote_connection(
-        _build_editor(connection_type="none", remote_host="")
-    )
-
-    assert result.success is False
-    assert result.error_code == "invalid_remote_config"
+    assert InMemoryProjectRegistryManagementService.test_remote_connection(
+        editor
+    ).success is False
+    assert InMemoryProjectRegistryManagementService.test_remote_connection(
+        editor
+    ).error_code == "invalid_remote_config"
     assert (
-        result.message
+        InMemoryProjectRegistryManagementService.test_remote_connection(editor).message
         == "Remote connection test requires a configured remote connection."
     )
 
