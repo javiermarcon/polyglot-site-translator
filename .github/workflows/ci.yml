@@ -35,9 +35,9 @@ jobs:
             python -m pip install -r requirements/dev.txt
           elif [ -f requirements/base.txt ]; then
             python -m pip install -r requirements/base.txt
-            python -m pip install pytest mypy ruff coverage
+            python -m pip install pytest mypy ruff pylint coverage
           else
-            python -m pip install pytest mypy ruff coverage
+            python -m pip install pytest mypy ruff pylint coverage
           fi
 
       - name: Install headless UI dependencies
@@ -50,6 +50,9 @@ jobs:
 
       - name: Ruff format check
         run: python -m ruff format --check .
+
+      - name: Pylint
+        run: python -m pylint src tests features/steps
 
       - name: Mypy
         run: python -m mypy src
