@@ -46,6 +46,12 @@ repos:
         additional_dependencies: [pytest>=9.0.3]
         pass_filenames: false
 
+      - id: pylint
+        name: pylint
+        entry: python -m pylint src tests features/steps
+        language: system
+        pass_filenames: false
+
       - id: mypy
         name: mypy
         entry: python -m mypy src tests features/steps
