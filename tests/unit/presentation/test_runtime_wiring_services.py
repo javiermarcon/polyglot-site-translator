@@ -71,7 +71,9 @@ def _test_remote_connection(
     return InMemoryProjectRegistryManagementService.test_remote_connection(editor)
 
 
-def test_seeded_registry_fake_reports_success_for_configured_remote_connection() -> None:
+def test_seeded_registry_fake_reports_success_for_configured_remote_connection() -> (
+    None
+):
     """Verify seeded registry fake reports success for configured connection.
 
     Returns:
