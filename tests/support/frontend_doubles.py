@@ -15,7 +15,10 @@ from polyglot_site_translator.domain.remote_connections.models import (
 from polyglot_site_translator.domain.site_registry.locales import (
     normalize_default_locale,
 )
-from polyglot_site_translator.domain.sync.models import SyncProgressEvent
+from polyglot_site_translator.domain.sync.models import (
+    SyncProgressEvent,
+    SyncProgressStage,
+)
 from polyglot_site_translator.infrastructure.remote_connections.registry import (
     RemoteConnectionRegistry,
 )
@@ -286,10 +289,18 @@ class StubProjectWorkflowService:
             ControlledServiceError:
                 Raised when this callable hits the corresponding error path.
         """
-        del progress_callback
         if self.fail_sync and project_id == "wp-site":
             msg = "Sync preview is unavailable for this project."
             raise ControlledServiceError(msg)
+        if progress_callback is not None:
+            progress_callback(
+                SyncProgressEvent(
+                    stage=SyncProgressStage.COMPLETED,
+                    message="Synchronized 12 files into the local workspace preview.",
+                    files_downloaded=12,
+                    total_files=12,
+                )
+            )
         return SyncStatusViewModel(
             status="completed",
             files_synced=12,
@@ -314,7 +325,15 @@ class StubProjectWorkflowService:
             value:
                 Structured value returned by this callable.
         """
-        del project_id, progress_callback
+        if progress_callback is not None:
+            progress_callback(
+                SyncProgressEvent(
+                    stage=SyncProgressStage.COMPLETED,
+                    message=f"Uploaded 7 files for {project_id}.",
+                    files_uploaded=7,
+                    total_files=7,
+                )
+            )
         return SyncStatusViewModel(
             status="completed",
             files_synced=7,
@@ -392,10 +411,23 @@ class StubProjectWorkflowService:
             ControlledServiceError:
                 Raised when this callable hits the corresponding error path.
         """
-        del request, progress_callback
         if self.fail_po_processing and project_id == "wp-site":
             msg = "Translation workflow is unavailable for this project."
             raise ControlledServiceError(msg)
+        if progress_callback is not None:
+            locale_summary = "defaults" if request is None else request.locales
+            progress_callback(
+                POProcessingProgress(
+                    processed_families=4,
+                    completed_entries=0,
+                    total_entries=0,
+                    files_discovered=4,
+                    entries_synchronized=0,
+                    entries_translated=0,
+                    entries_failed=0,
+                    message=f"Translated locale selection: {locale_summary}.",
+                )
+            )
         return POProcessingSummaryViewModel(
             status="completed",
             processed_families=4,

@@ -23,6 +23,7 @@ from polyglot_site_translator.domain.remote_connections.models import (
 from polyglot_site_translator.domain.sync.models import (
     RemoteSyncFile,
     SyncProgressEvent,
+    SyncProgressStage,
 )
 from polyglot_site_translator.infrastructure.remote_connections.registry import (
     RemoteConnectionRegistry,
@@ -108,17 +109,28 @@ class StubRemoteConnectionProvider:
 
         Args:
             config:
-                Value supplied to this callable.
+                Connection accepted by the provider contract; no files exist in this
+                connection-validation scenario.
             progress_callback:
-                Value supplied to this callable.
+                Optional observer notified of the empty listing result.
             max_files:
-                Value supplied to this callable.
+                Requested listing bound included in the progress observation.
 
         Returns:
             value:
                 Structured value returned by this callable.
         """
-        del config, progress_callback, max_files
+        if progress_callback is not None:
+            progress_callback(
+                SyncProgressEvent(
+                    stage=SyncProgressStage.LISTING_REMOTE,
+                    message=(
+                        f"No files listed for {config.host} within limit {max_files}."
+                    ),
+                    files_discovered=0,
+                    total_files=0,
+                )
+            )
         return []
 
     @staticmethod
@@ -130,15 +142,24 @@ class StubRemoteConnectionProvider:
 
         Args:
             config:
-                Value supplied to this callable.
+                Connection accepted by the provider contract; no files exist in this
+                connection-validation scenario.
             progress_callback:
-                Value supplied to this callable.
+                Optional observer notified of the empty iteration result.
 
         Returns:
             value:
                 Structured value returned by this callable.
         """
-        del config, progress_callback
+        if progress_callback is not None:
+            progress_callback(
+                SyncProgressEvent(
+                    stage=SyncProgressStage.LISTING_REMOTE,
+                    message=f"No files iterated for {config.host}.",
+                    files_discovered=0,
+                    total_files=0,
+                )
+            )
         return iter(())
 
     @staticmethod
@@ -184,8 +205,15 @@ class StubRemoteConnectionProvider:
             AssertionError:
                 Raised when this callable hits the corresponding error path.
         """
-        del config, progress_callback
-        msg = f"download not used in this BDD provider for {remote_path}"
+        progress_state = (
+            "with progress callback"
+            if progress_callback is not None
+            else "without progress callback"
+        )
+        msg = (
+            f"download not used in this BDD provider for {remote_path} "
+            f"over {config.connection_type} {progress_state}"
+        )
         raise AssertionError(msg)
 
     @staticmethod
@@ -212,8 +240,15 @@ class StubRemoteConnectionProvider:
             AssertionError:
                 Raised when this callable hits the corresponding error path.
         """
-        del config, progress_callback
-        msg = f"ensure_remote_directory not used in this BDD provider for {remote_path}"
+        progress_state = (
+            "with progress callback"
+            if progress_callback is not None
+            else "without progress callback"
+        )
+        msg = (
+            f"ensure_remote_directory not used in this BDD provider for "
+            f"{remote_path} over {config.connection_type} {progress_state}"
+        )
         raise AssertionError(msg)
 
     @staticmethod
@@ -243,8 +278,15 @@ class StubRemoteConnectionProvider:
             AssertionError:
                 Raised when this callable hits the corresponding error path.
         """
-        del config, contents, progress_callback
-        msg = f"upload not used in this BDD provider for {remote_path}"
+        progress_state = (
+            "with progress callback"
+            if progress_callback is not None
+            else "without progress callback"
+        )
+        msg = (
+            f"upload not used in this BDD provider for {remote_path} over "
+            f"{config.connection_type} ({len(contents)} bytes, {progress_state})"
+        )
         raise AssertionError(msg)
 
 

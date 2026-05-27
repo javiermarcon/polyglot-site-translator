@@ -43,7 +43,7 @@ class BaseShellScreen(Screen):  # type: ignore[misc]
         *,
         screen_name: str,
         title: str,
-        shell: FrontendShell,
+        frontend_shell: FrontendShell,
         manager_ref: ScreenManager,
         subtitle: str = "",
     ) -> None:
@@ -56,7 +56,7 @@ class BaseShellScreen(Screen):  # type: ignore[misc]
                 Value supplied to this callable.
             title:
                 Value supplied to this callable.
-            shell:
+            frontend_shell:
                 Value supplied to this callable.
             manager_ref:
                 Value supplied to this callable.
@@ -68,7 +68,7 @@ class BaseShellScreen(Screen):  # type: ignore[misc]
                 Structured value returned by this callable.
         """
         super().__init__(name=screen_name)
-        self._shell = shell
+        self._shell = frontend_shell
         self._manager_ref = manager_ref
         self._menu_dropdown: DropDown | None = None
 
@@ -410,7 +410,7 @@ class WorkflowSummaryScreen(BaseShellScreen):
         *,
         screen_name: str,
         title: str,
-        shell: FrontendShell,
+        frontend_shell: FrontendShell,
         manager_ref: ScreenManager,
         subtitle: str = "",
     ) -> None:
@@ -423,7 +423,7 @@ class WorkflowSummaryScreen(BaseShellScreen):
                 Screen-manager identifier.
             title:
                 Visible translated title key.
-            shell:
+            frontend_shell:
                 Presentation shell providing workflow state.
             manager_ref:
                 Screen manager used for project navigation.
@@ -437,7 +437,7 @@ class WorkflowSummaryScreen(BaseShellScreen):
             screen_name=screen_name,
             title=title,
             subtitle=subtitle,
-            shell=shell,
+            frontend_shell=frontend_shell,
             manager_ref=manager_ref,
         )
         self._summary_label = WrappedLabel()

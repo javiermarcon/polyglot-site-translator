@@ -173,18 +173,18 @@ class _InMemorySiteWorkflowService:
         )
 
     @staticmethod
-    def test_remote_connection(registration: object) -> RemoteConnectionTestResult:
+    def test_remote_connection(_registration: object) -> RemoteConnectionTestResult:
         """Verify remote connection.
 
         Args:
-            registration:
-                Value supplied to this callable.
+            _registration:
+                Accepted for the presentation contract; the PO workflow
+                scenario does not perform remote access.
 
         Returns:
             value:
                 Structured value returned by this callable.
         """
-        del registration
         return RemoteConnectionTestResult(
             success=True,
             connection_type="none",
@@ -205,21 +205,21 @@ class _SyncStub:
     @staticmethod
     def sync_remote_to_local(
         site: RegisteredSite,
-        progress_callback: Callable[[SyncProgressEvent], None] | None = None,
+        _progress_callback: Callable[[SyncProgressEvent], None] | None = None,
     ) -> SyncResult:
         """Handle sync remote to local.
 
         Args:
             site:
                 Value supplied to this callable.
-            progress_callback:
-                Value supplied to this callable.
+            _progress_callback:
+                Accepted for the sync contract; this scenario returns an
+                already completed local result.
 
         Returns:
             value:
                 Structured value returned by this callable.
         """
-        del progress_callback
         return SyncResult(
             direction=SyncDirection.REMOTE_TO_LOCAL,
             success=True,
@@ -238,21 +238,21 @@ class _SyncStub:
     @staticmethod
     def sync_local_to_remote(
         site: RegisteredSite,
-        progress_callback: Callable[[SyncProgressEvent], None] | None = None,
+        _progress_callback: Callable[[SyncProgressEvent], None] | None = None,
     ) -> SyncResult:
         """Handle sync local to remote.
 
         Args:
             site:
                 Value supplied to this callable.
-            progress_callback:
-                Value supplied to this callable.
+            _progress_callback:
+                Accepted for the sync contract; this scenario returns an
+                already completed upload result.
 
         Returns:
             value:
                 Structured value returned by this callable.
         """
-        del progress_callback
         return SyncResult(
             direction=SyncDirection.LOCAL_TO_REMOTE,
             success=True,

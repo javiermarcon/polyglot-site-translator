@@ -85,8 +85,15 @@ class RepositoryMOCompilationStrategy:
         Returns:
             tuple[int, list[POCompilationFailure]]:
                 Count of compiled artifacts and structured per-file failures.
+
+        Side Effects:
+            Emits a debug-level diagnostic identifying the selected generic
+            strategy before delegating compilation to the repository.
         """
-        del site
+        LOGGER.debug(
+            "Compiling MO files with the shared repository strategy for site '%s'.",
+            site.id,
+        )
         return compile_with_repository(
             repository=fallback_repository,
             files=files,

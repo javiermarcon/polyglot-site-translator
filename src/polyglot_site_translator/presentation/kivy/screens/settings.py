@@ -92,7 +92,7 @@ class SettingsScreen(BaseShellScreen):
             screen_name="settings",
             title="Settings",
             subtitle="Application behavior and future system configuration.",
-            shell=shell,
+            frontend_shell=shell,
             manager_ref=manager_ref,
         )
         self._apply_runtime_settings = apply_runtime_settings

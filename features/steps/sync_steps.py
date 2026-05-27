@@ -549,12 +549,13 @@ class _FailingFrameworkSyncScopeService:
     """
 
     @staticmethod
-    def resolve_for_site(site: Any) -> Any:
+    def resolve_for_site(_site: Any) -> Any:
         """Handle resolve for site.
 
         Args:
-            site:
-                Value supplied to this callable.
+            _site:
+                Accepted for the service contract; this scenario always
+                fails before using project details.
 
         Returns:
             value:
@@ -564,7 +565,6 @@ class _FailingFrameworkSyncScopeService:
             OSError:
                 Raised when this callable hits the corresponding error path.
         """
-        del site
         msg = "broken sync scope"
         raise OSError(msg)
 

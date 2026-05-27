@@ -43,7 +43,7 @@ class AuditScreen(WorkflowSummaryScreen):
             screen_name="audit",
             title="Audit",
             subtitle="Project-scoped audit overview and normalized findings summary.",
-            shell=shell,
+            frontend_shell=shell,
             manager_ref=manager_ref,
         )
         self.refresh()

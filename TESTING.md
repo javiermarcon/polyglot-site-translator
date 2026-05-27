@@ -83,6 +83,9 @@ members of client classes.
 The pre-commit source guardrail must reject module imports that resume after
 runtime module-level statements, and Ruff's preview `PLR6301` rule must reject
 unclassified instance-independent methods throughout the repository.
+The static standards suite must reject `del` statements used only to mask
+ignored parameters in source, BDD, or shared test-support code, matching
+DeepSource `PTC-W0043`.
 Pylint must scan `src`, `tests`, and `features/steps` with its checks enabled.
 The `generated-members=bind,setter` declaration describes Kivy event members
 that exist at runtime; it is not a diagnostic suppression.

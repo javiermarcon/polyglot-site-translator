@@ -77,7 +77,7 @@ class ProjectEditorScreen(BaseShellScreen):
             subtitle=(
                 "Create or update site registry records without exposing SQL in the UI."
             ),
-            shell=shell,
+            frontend_shell=shell,
             manager_ref=manager_ref,
         )
         self.add_nav_button("Back to Projects", self._back_to_projects, primary=False)

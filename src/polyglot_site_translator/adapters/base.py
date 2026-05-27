@@ -58,18 +58,18 @@ class BaseFrameworkAdapter(ABC):
         return AdapterSyncScope(filters=self.get_sync_filters(project_path))
 
     @staticmethod
-    def get_sync_filters(project_path: Path) -> tuple[SyncFilterSpec, ...]:
+    def get_sync_filters(_project_path: Path) -> tuple[SyncFilterSpec, ...]:
         """Return adapter-defined sync filters for the given project path.
 
         Args:
-            project_path:
-                Value supplied to this callable.
+            _project_path:
+                Accepted for the adapter interface; the default adapter has
+                no framework paths to filter.
 
         Returns:
             value:
                 Structured value returned by this callable.
         """
-        del project_path
         return ()
 
     def matched_detection(

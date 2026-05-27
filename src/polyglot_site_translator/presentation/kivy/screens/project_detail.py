@@ -52,7 +52,7 @@ class ProjectDetailScreen(BaseShellScreen):
             screen_name="project_detail",
             title="Project Detail",
             subtitle="Contextual actions for the currently selected project.",
-            shell=shell,
+            frontend_shell=shell,
             manager_ref=manager_ref,
         )
         self._sync_progress_popup: SyncProgressPopup | None = None

@@ -11,6 +11,11 @@ NON_PYTEST_ASSERTION_ROOTS = (
     REPOSITORY_ROOT / "src",
     REPOSITORY_ROOT / "features",
 )
+DEEPSOURCE_ANALYSIS_ROOTS = (
+    REPOSITORY_ROOT / "src",
+    REPOSITORY_ROOT / "features",
+    REPOSITORY_ROOT / "tests" / "support",
+)
 SYNC_STEPS_PATH = REPOSITORY_ROOT / "features" / "steps" / "sync_steps.py"
 KIVY_APP_PATH = (
     REPOSITORY_ROOT
@@ -182,6 +187,46 @@ def test_test_and_bdd_sources_do_not_hardcode_tmp_paths() -> None:
         source = path.read_text(encoding="utf-8")
         if f'"{temporary_root}' in source or f'"{var_temporary_root}' in source:
             violations.append(str(path.relative_to(REPOSITORY_ROOT)))
+
+    assert violations == []
+
+
+def test_runtime_and_test_support_do_not_delete_unused_parameters() -> None:
+    """Reject ``del`` statements used only to mask ignored parameters.
+
+    Returns:
+        value:
+            None. The pytest assertion reports symbols violating DeepSource
+            ``PTC-W0043`` in source, BDD, or shared test-support modules.
+    """
+    violations: list[str] = []
+    for path in _python_files(DEEPSOURCE_ANALYSIS_ROOTS):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for function in (
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        ):
+            parameters = {
+                parameter.arg
+                for parameter in (
+                    *function.args.posonlyargs,
+                    *function.args.args,
+                    *function.args.kwonlyargs,
+                )
+            }
+            if function.args.vararg is not None:
+                parameters.add(function.args.vararg.arg)
+            if function.args.kwarg is not None:
+                parameters.add(function.args.kwarg.arg)
+            for node in ast.walk(function):
+                if isinstance(node, ast.Delete):
+                    for target in node.targets:
+                        if isinstance(target, ast.Name) and target.id in parameters:
+                            relative_path = path.relative_to(REPOSITORY_ROOT)
+                            violations.append(
+                                f"{relative_path}:{node.lineno}: del {target.id}"
+                            )
 
     assert violations == []
 

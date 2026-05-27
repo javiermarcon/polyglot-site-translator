@@ -43,7 +43,7 @@ class SyncScreen(WorkflowSummaryScreen):
             screen_name="sync",
             title="Sync",
             subtitle="Project-scoped synchronization preview and status.",
-            shell=shell,
+            frontend_shell=shell,
             manager_ref=manager_ref,
         )
         self.refresh()

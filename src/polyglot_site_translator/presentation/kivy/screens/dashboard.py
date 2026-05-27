@@ -42,7 +42,7 @@ class DashboardScreen(BaseShellScreen):
             subtitle=(
                 "Main entry point for projects, operations and system configuration."
             ),
-            shell=shell,
+            frontend_shell=shell,
             manager_ref=manager_ref,
         )
         self.refresh()

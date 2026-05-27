@@ -53,7 +53,7 @@ class POProcessingScreen(WorkflowSummaryScreen):
                 "Project-scoped translation workflow summary and prepared "
                 "locale families."
             ),
-            shell=shell,
+            frontend_shell=shell,
             manager_ref=manager_ref,
         )
         self._progress_bar = build_idle_progress_bar()
