@@ -63,6 +63,7 @@ Canonical validation commands now include:
 - `python -m ruff check .`
 - `python -m ruff format --check .`
 - `python -m ruff check --preview --select PLR6301 .`
+- `python -m pylint --generated-members=bind,setter src tests features/steps`
 - `python -m mypy .`
 - `python tests/run_docstring_audit.py`
 - `python -m pytest`
@@ -82,6 +83,13 @@ members of client classes.
 The pre-commit source guardrail must reject module imports that resume after
 runtime module-level statements, and Ruff's preview `PLR6301` rule must reject
 unclassified instance-independent methods throughout the repository.
+Pylint must scan `src`, `tests`, and `features/steps` with its checks enabled.
+The `generated-members=bind,setter` declaration describes Kivy event members
+that exist at runtime; it is not a diagnostic suppression.
+Repository-wide Pylint design thresholds are declared in `pyproject.toml` so
+typed workflow state and existing orchestration entrypoints have explicit
+maximum complexity bounds. Duplicate-code reporting remains enabled and must
+be resolved through shared ownership rather than configuration exclusions.
 
 Documentation validation for user-visible or developer-visible changes must
 include a manual check that:

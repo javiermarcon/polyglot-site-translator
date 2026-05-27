@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-import tempfile
-from typing import NoReturn, Protocol, TypeVar, cast
+from typing import NoReturn, Protocol, cast
 
-import behave as behave_module  # type: ignore[import-untyped]
-
+from features.steps.decorators import given, then, when
+from features.steps.resources import (
+    ManagedTemporaryDirectory,
+    managed_temporary_directory,
+)
 from polyglot_site_translator.bootstrap import create_frontend_shell
 from polyglot_site_translator.domain.sync.scope import (
     ConfiguredSyncRule,
@@ -42,13 +43,6 @@ CUSTOM_WINDOW_WIDTH = 1440
 CUSTOM_WINDOW_HEIGHT = 900
 COMPACT_WINDOW_WIDTH = 550
 COMPACT_WINDOW_HEIGHT = 700
-StepFunction = TypeVar("StepFunction", bound=Callable[..., object])
-
-given = cast(
-    Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.given
-)
-when = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.when)
-then = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.then)
 
 
 def _raise_bdd_expectation_failure(location: str) -> NoReturn:
@@ -84,8 +78,8 @@ class BehaveShellContext(Protocol):
     """
 
     shell: FrontendShell
-    settings_temp_dir: tempfile.TemporaryDirectory[str]
-    translation_cache_temp_dir: tempfile.TemporaryDirectory[str]
+    settings_temp_dir: ManagedTemporaryDirectory
+    translation_cache_temp_dir: ManagedTemporaryDirectory
 
 
 def _context_with_shell(context: object) -> BehaveShellContext:
@@ -100,6 +94,21 @@ def _context_with_shell(context: object) -> BehaveShellContext:
             Structured value returned by this callable.
     """
     return cast(BehaveShellContext, context)
+
+
+def _build_seeded_settings_shell(config_dir: Path) -> FrontendShell:
+    """Build a seeded shell backed by persisted TOML settings.
+
+    Args:
+        config_dir:
+            Temporary directory in which settings persist between shell runs.
+
+    Returns:
+        FrontendShell:
+            Shell wired to seeded services and the provided settings storage.
+    """
+    settings_service = build_default_settings_service(config_dir=config_dir)
+    return create_frontend_shell(build_seeded_services_with_settings(settings_service))
 
 
 @given("the frontend shell is wired with seeded frontend test doubles")
@@ -131,12 +140,9 @@ def step_seeded_toml_shell(context: object) -> None:
             Structured value returned by this callable.
     """
     typed_context = _context_with_shell(context)
-    typed_context.settings_temp_dir = tempfile.TemporaryDirectory()
-    settings_service = build_default_settings_service(
-        config_dir=Path(typed_context.settings_temp_dir.name)
-    )
-    typed_context.shell = create_frontend_shell(
-        build_seeded_services_with_settings(settings_service)
+    typed_context.settings_temp_dir = managed_temporary_directory(context)
+    typed_context.shell = _build_seeded_settings_shell(
+        Path(typed_context.settings_temp_dir.name)
     )
 
 
@@ -305,11 +311,8 @@ def step_restart_frontend_shell(context: object) -> None:
             Structured value returned by this callable.
     """
     typed_context = _context_with_shell(context)
-    settings_service = build_default_settings_service(
-        config_dir=Path(typed_context.settings_temp_dir.name)
-    )
-    typed_context.shell = create_frontend_shell(
-        build_seeded_services_with_settings(settings_service)
+    typed_context.shell = _build_seeded_settings_shell(
+        Path(typed_context.settings_temp_dir.name)
     )
 
 
@@ -672,7 +675,7 @@ def step_set_temporary_translation_cache_path(context: object) -> None:
             The settings draft receives the generated temporary path.
     """
     typed_context = _context_with_shell(context)
-    typed_context.translation_cache_temp_dir = tempfile.TemporaryDirectory()
+    typed_context.translation_cache_temp_dir = managed_temporary_directory(context)
     typed_context.shell.set_settings_translation_cache_path(
         typed_context.translation_cache_temp_dir.name
     )

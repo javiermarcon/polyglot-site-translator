@@ -29,6 +29,7 @@ from polyglot_site_translator.presentation.kivy.widgets.common import (
     AppButton,
     SurfaceBoxLayout,
     WrappedLabel,
+    build_popup_container,
 )
 from polyglot_site_translator.presentation.ui_localization import tr
 from polyglot_site_translator.presentation.view_models import (
@@ -110,12 +111,7 @@ class POLocaleSelectionPopup(Popup):  # type: ignore[misc]
             size=(72, 36),
         )
         self._error_label = WrappedLabel(text="", color_role="error_text", font_size=14)
-        container = SurfaceBoxLayout(
-            orientation="vertical",
-            spacing=SPACING.md,
-            padding=SPACING.md,
-            background_role="card_background",
-        )
+        container = build_popup_container()
         self._options_scroll = ScrollView(
             scroll_type=["bars", "content"],
             bar_width=8,

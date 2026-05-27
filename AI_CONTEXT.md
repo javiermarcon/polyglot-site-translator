@@ -149,6 +149,12 @@ Agents must not skip directly to implementation for non-trivial functionality.
 
 Static validation must include the source import-order regression test and
 `python -m ruff check --preview --select PLR6301 .`.
+Static validation must include full Pylint analysis with Kivy's dynamically
+provided event members declared explicitly:
+`python -m pylint --generated-members=bind,setter src tests features/steps`.
+Pylint design thresholds are explicit repository-wide caps in
+`pyproject.toml`; they do not disable diagnostics, and duplicate-code remains
+an enforced refactoring signal.
 
 ---
 
@@ -256,6 +262,8 @@ Quality-sensitive implementation rules:
   `@typing.override` when no instance state is otherwise needed
 - validation includes the import-order regression test and Ruff preview
   `PLR6301` for all repository Python code
+- validation includes full Pylint analysis over source, tests, and BDD steps;
+  `bind` and `setter` are declared as runtime-provided Kivy members
 
 ---
 

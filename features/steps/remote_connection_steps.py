@@ -5,11 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-import tempfile
-from typing import Any, NoReturn, Protocol, TypeVar, cast
+from typing import Any, NoReturn, Protocol, cast
 
-import behave as behave_module  # type: ignore[import-untyped]
-
+from features.steps.decorators import given, then, when
+from features.steps.resources import (
+    ManagedTemporaryDirectory,
+    local_only_site_editor,
+    managed_temporary_directory,
+)
 from polyglot_site_translator.bootstrap import create_frontend_shell
 from polyglot_site_translator.domain.remote_connections.models import (
     RemoteConnectionConfig,
@@ -33,14 +36,6 @@ from polyglot_site_translator.presentation.runtime_wiring import (
 )
 from polyglot_site_translator.presentation.view_models import SiteEditorViewModel
 from polyglot_site_translator.services.remote_connections import RemoteConnectionService
-
-StepFunction = TypeVar("StepFunction", bound=Callable[..., object])
-
-given = cast(
-    Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.given
-)
-when = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.when)
-then = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.then)
 
 
 def _raise_bdd_expectation_failure(location: str) -> NoReturn:
@@ -123,6 +118,7 @@ class StubRemoteConnectionProvider:
             value:
                 Structured value returned by this callable.
         """
+        del config, progress_callback, max_files
         return []
 
     @staticmethod
@@ -142,6 +138,7 @@ class StubRemoteConnectionProvider:
             value:
                 Structured value returned by this callable.
         """
+        del config, progress_callback
         return iter(())
 
     @staticmethod
@@ -187,6 +184,7 @@ class StubRemoteConnectionProvider:
             AssertionError:
                 Raised when this callable hits the corresponding error path.
         """
+        del config, progress_callback
         msg = f"download not used in this BDD provider for {remote_path}"
         raise AssertionError(msg)
 
@@ -214,6 +212,7 @@ class StubRemoteConnectionProvider:
             AssertionError:
                 Raised when this callable hits the corresponding error path.
         """
+        del config, progress_callback
         msg = f"ensure_remote_directory not used in this BDD provider for {remote_path}"
         raise AssertionError(msg)
 
@@ -244,6 +243,7 @@ class StubRemoteConnectionProvider:
             AssertionError:
                 Raised when this callable hits the corresponding error path.
         """
+        del config, contents, progress_callback
         msg = f"upload not used in this BDD provider for {remote_path}"
         raise AssertionError(msg)
 
@@ -263,7 +263,7 @@ class BehaveRemoteConnectionContext(Protocol):
     """
 
     shell: FrontendShell
-    settings_temp_dir: tempfile.TemporaryDirectory[str]
+    settings_temp_dir: ManagedTemporaryDirectory
     remote_connection_service: RemoteConnectionService
     editor_draft: SiteEditorViewModel
 
@@ -317,7 +317,7 @@ def step_remote_connection_shell(context: object) -> None:
             Structured value returned by this callable.
     """
     typed_context = _context(context)
-    typed_context.settings_temp_dir = tempfile.TemporaryDirectory()
+    typed_context.settings_temp_dir = managed_temporary_directory(context)
     typed_context.remote_connection_service = RemoteConnectionService(
         registry=RemoteConnectionRegistry.default_registry(providers=[])
     )
@@ -445,19 +445,9 @@ def step_submit_without_remote(context: object) -> None:
     """
     typed_context = _context(context)
     typed_context.shell.save_new_project(
-        SiteEditorViewModel(
-            site_id=None,
+        local_only_site_editor(
             name="Local Project",
-            framework_type="unknown",
             local_path="/workspace/local-project",
-            default_locale="en_US",
-            connection_type="none",
-            remote_host="",
-            remote_port="",
-            remote_username="",
-            remote_password="",
-            remote_path="",
-            is_active=True,
         )
     )
 
@@ -528,19 +518,9 @@ def step_fill_no_remote_draft(context: object) -> None:
             Structured value returned by this callable.
     """
     typed_context = _context(context)
-    typed_context.editor_draft = SiteEditorViewModel(
-        site_id=None,
+    typed_context.editor_draft = local_only_site_editor(
         name="Local Project",
-        framework_type="unknown",
         local_path="/workspace/local-project",
-        default_locale="en_US",
-        connection_type="none",
-        remote_host="",
-        remote_port="",
-        remote_username="",
-        remote_password="",
-        remote_path="",
-        is_active=True,
     )
 
 

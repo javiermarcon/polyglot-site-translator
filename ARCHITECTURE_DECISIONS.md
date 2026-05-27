@@ -552,3 +552,7 @@ contract overrides.
   contract methods use `@typing.override`.
 - Pre-commit runs the import-order regression guardrail and Ruff preview
   `PLR6301` over all repository Python code.
+- Pylint is run repository-wide with all enabled checks, with Kivy runtime
+  event members (`bind` and `setter`) declared explicitly and global design
+  ceilings recorded in `pyproject.toml`; duplication remains enabled so common
+  ownership must be extracted rather than waived.

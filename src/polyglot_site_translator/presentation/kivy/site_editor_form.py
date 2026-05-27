@@ -1,17 +1,91 @@
 """Shared Kivy widgets for the site/project editor (create and edit)."""
 
+from collections.abc import Callable, Iterable
+
 from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
 from polyglot_site_translator.presentation.kivy.design_tokens import COMPONENT_SIZES
 from polyglot_site_translator.presentation.kivy.theme import get_active_theme
-from polyglot_site_translator.presentation.kivy.widgets.common import SurfaceBoxLayout
+from polyglot_site_translator.presentation.kivy.widgets.common import (
+    AppButton,
+    SurfaceBoxLayout,
+    WrappedLabel,
+)
 from polyglot_site_translator.presentation.kivy.widgets.forms import LabeledFieldCard
 from polyglot_site_translator.presentation.kivy.widgets.password_visibility import (
     build_password_row_with_visibility_toggle,
 )
-from polyglot_site_translator.presentation.view_models import SettingsOptionViewModel
+from polyglot_site_translator.presentation.view_models import (
+    ProjectEditorSectionViewModel,
+    SettingsOptionViewModel,
+    SettingsSectionViewModel,
+)
+
+_EditorSection = ProjectEditorSectionViewModel | SettingsSectionViewModel
+
+
+def add_editor_section_description(
+    panel: SurfaceBoxLayout,
+    text: str,
+) -> None:
+    """Append muted explanatory copy to an editor navigation panel.
+
+    Args:
+        panel:
+            Container that receives the explanatory label.
+        text:
+            Context-specific explanation rendered above navigation buttons.
+
+    Returns:
+        None:
+            The provided panel is mutated in place.
+
+    Side Effects:
+        Adds a configured Kivy label to ``panel``.
+    """
+    panel.add_widget(WrappedLabel(text=text, font_size=14, color_role="text_muted"))
+
+
+def add_editor_section_buttons(
+    panel: SurfaceBoxLayout,
+    sections: Iterable[_EditorSection],
+    *,
+    selected_section_key: str,
+    button_height: int,
+    on_select: Callable[[str], None],
+) -> None:
+    """Append navigation buttons for an editor section collection.
+
+    Args:
+        panel:
+            Container that receives the section buttons.
+        sections:
+            Ordered setting or project-editor sections to display.
+        selected_section_key:
+            Key of the selected section, whose control is disabled.
+        button_height:
+            Fixed button height supplied by the owning layout.
+        on_select:
+            Callback invoked when an operator chooses another section.
+
+    Returns:
+        None:
+            The provided panel is mutated in place.
+
+    Side Effects:
+        Adds configured Kivy buttons to ``panel``.
+    """
+    for section in sections:
+        button = AppButton(
+            text=f"{section.title}\n{section.description}",
+            primary=section.key == selected_section_key,
+            height=button_height,
+        )
+        button.disabled = section.key == selected_section_key
+        button.bind(on_release=lambda _widget, key=section.key: on_select(key))
+        panel.add_widget(button)
 
 
 def build_site_editor_text_input(value: str, *, password: bool = False) -> TextInput:
@@ -78,6 +152,115 @@ def build_site_editor_field_card(label: str, field: Widget) -> SurfaceBoxLayout:
             Structured value returned by this callable.
     """
     return LabeledFieldCard(label=label, field=field)
+
+
+def build_editor_information_card(*, title: str, body: str) -> SurfaceBoxLayout:
+    """Build a heading and explanatory body card for an editor panel.
+
+    Args:
+        title:
+            Heading presented to the operator.
+        body:
+            Explanatory text displayed below the heading.
+
+    Returns:
+        SurfaceBoxLayout:
+            Height-bound card styled for informational editor content.
+    """
+    card = SurfaceBoxLayout(
+        orientation="vertical",
+        spacing=6,
+        padding=16,
+        size_hint_y=None,
+        background_role="card_background",
+    )
+    card.bind(minimum_height=card.setter("height"))
+    card.add_widget(WrappedLabel(text=title, font_size=18, bold=True))
+    card.add_widget(WrappedLabel(text=body, font_size=14, color_role="text_muted"))
+    return card
+
+
+def build_editor_help_card(*, title: str, help_text: str) -> SurfaceBoxLayout:
+    """Build a titled help card used around settings editor controls.
+
+    Args:
+        title:
+            Field-group title displayed to the operator.
+        help_text:
+            Supporting description for the contained field controls.
+
+    Returns:
+        SurfaceBoxLayout:
+            Height-bound subtle-background card for editor inputs.
+    """
+    card = build_editor_control_card(title=title)
+    card.add_widget(WrappedLabel(text=help_text, font_size=13, color_role="text_muted"))
+    return card
+
+
+def build_editor_control_card(*, title: str) -> SurfaceBoxLayout:
+    """Build a subtle editor card with a standard control title.
+
+    Args:
+        title:
+            Field-group title displayed to the operator.
+
+    Returns:
+        SurfaceBoxLayout:
+            Height-bound card ready for editor controls.
+    """
+    card = SurfaceBoxLayout(
+        orientation="vertical",
+        spacing=8,
+        padding=14,
+        size_hint_y=None,
+        background_role="card_subtle_background",
+    )
+    card.bind(minimum_height=card.setter("height"))
+    card.add_widget(WrappedLabel(text=title, font_size=16, bold=True))
+    return card
+
+
+def build_editor_section_panel(
+    *,
+    title: str,
+    description: str,
+    spacing: int,
+    description_font_size: int,
+) -> SurfaceBoxLayout:
+    """Build the shared heading area for an editable section panel.
+
+    Args:
+        title:
+            Heading for the selected section.
+        description:
+            Supporting explanation of the selected section.
+        spacing:
+            Vertical gap used by the owning screen's layout.
+        description_font_size:
+            Font size used for the supporting explanation.
+
+    Returns:
+        SurfaceBoxLayout:
+            Height-bound content panel ready for section-specific controls.
+    """
+    panel = SurfaceBoxLayout(
+        orientation="vertical",
+        spacing=spacing,
+        padding=20,
+        size_hint_y=None,
+        background_role="card_background",
+    )
+    panel.bind(minimum_height=panel.setter("height"))
+    panel.add_widget(WrappedLabel(text=title, font_size=22, bold=True))
+    panel.add_widget(
+        WrappedLabel(
+            text=description,
+            font_size=description_font_size,
+            color_role="text_muted",
+        )
+    )
+    return panel
 
 
 def build_remote_password_field_card(

@@ -37,6 +37,7 @@ from polyglot_site_translator.domain.site_registry.models import (
     SiteRegistrationInput,
 )
 from polyglot_site_translator.domain.sync.errors import (
+    SYNC_SCOPE_RESOLUTION_ERRORS,
     SyncConfigurationError,
     SyncScopePersistenceError,
 )
@@ -52,7 +53,6 @@ from polyglot_site_translator.domain.sync.scope import (
     SyncFilterType,
     SyncRuleBehavior,
     SyncRuleSource,
-    SyncScopeStatus,
     build_sync_rule_key,
 )
 from polyglot_site_translator.infrastructure.database_location import (
@@ -84,6 +84,8 @@ from polyglot_site_translator.presentation.view_models import (
     build_sync_rule_behavior_options,
     build_sync_rule_filter_type_options,
     build_translation_options,
+    no_remote_editor_values,
+    translation_option_values,
 )
 from polyglot_site_translator.services.framework_sync_scope import (
     FrameworkSyncScopeService,
@@ -1132,13 +1134,7 @@ def _build_service_payload(editor: SiteEditorViewModel) -> SiteRegistrationInput
         framework_type=editor.framework_type,
         local_path=editor.local_path,
         default_locale=editor.default_locale,
-        compile_mo=editor.compile_mo,
-        use_external_translator=editor.use_external_translator,
-        use_translation_cache=editor.use_translation_cache,
-        only_fuzzy=editor.only_fuzzy,
-        dry_run=editor.dry_run,
-        stats_only=editor.stats_only,
-        report_inconsistencies=editor.report_inconsistencies,
+        **translation_option_values(editor.translation_options),
         remote_connection=remote_connection,
         is_active=editor.is_active,
     )
@@ -1222,12 +1218,7 @@ def _build_site_editor(site: RegisteredSite) -> SiteEditorViewModel:
             dry_run=site.dry_run,
             stats_only=site.stats_only,
             report_inconsistencies=site.report_inconsistencies,
-            connection_type=NO_REMOTE_CONNECTION_VALUE,
-            remote_host="",
-            remote_port="",
-            remote_username="",
-            remote_password="",
-            remote_path="",
+            **no_remote_editor_values(),
             is_active=site.is_active,
             remote_verify_host=True,
             use_adapter_sync_filters=False,
@@ -1447,12 +1438,8 @@ def _resolve_editor_sync_scope(
     """
     framework_type = editor.framework_type.strip().lower()
     if framework_sync_scope_service is None:
-        return ResolvedSyncScope(
+        return ResolvedSyncScope.adapter_unavailable(
             framework_type=framework_type or "unknown",
-            adapter_name=None,
-            status=SyncScopeStatus.ADAPTER_UNAVAILABLE,
-            filters=(),
-            excludes=(),
             message=(
                 "Framework sync scope service is not available in this "
                 "frontend runtime."
@@ -1469,20 +1456,9 @@ def _resolve_editor_sync_scope(
                 editor.sync_rule_items
             ),
         )
-    except (
-        SyncConfigurationError,
-        SyncScopePersistenceError,
-        LookupError,
-        OSError,
-        RuntimeError,
-        ValueError,
-    ) as error:
-        return ResolvedSyncScope(
+    except SYNC_SCOPE_RESOLUTION_ERRORS as error:
+        return ResolvedSyncScope.adapter_unavailable(
             framework_type=framework_type or "unknown",
-            adapter_name=None,
-            status=SyncScopeStatus.ADAPTER_UNAVAILABLE,
-            filters=(),
-            excludes=(),
             message=f"Framework sync scope resolution failed. Cause: {error}",
             catalog_rules=_build_resolved_rules_from_editor_items(
                 editor.sync_rule_items

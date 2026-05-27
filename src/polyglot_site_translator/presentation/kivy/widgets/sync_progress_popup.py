@@ -4,19 +4,18 @@ from __future__ import annotations
 
 from kivy.clock import Clock, ClockEvent
 from kivy.uix.popup import Popup
-from kivy.uix.progressbar import ProgressBar
 from kivy.uix.scrollview import ScrollView
 
 from polyglot_site_translator.presentation.frontend_shell import FrontendShell
 from polyglot_site_translator.presentation.kivy.design_tokens import (
     COMPONENT_SIZES,
-    SPACING,
     TYPOGRAPHY,
 )
 from polyglot_site_translator.presentation.kivy.widgets.common import (
     AppButton,
-    SurfaceBoxLayout,
     WrappedLabel,
+    build_idle_progress_bar,
+    build_popup_container,
 )
 from polyglot_site_translator.presentation.ui_localization import tr, tr_ui_text
 
@@ -51,24 +50,13 @@ class SyncProgressPopup(Popup):  # type: ignore[misc]
         self._shell = shell
         self._refresh_event: ClockEvent | None = None
 
-        container = SurfaceBoxLayout(
-            orientation="vertical",
-            spacing=SPACING.md,
-            padding=SPACING.md,
-            background_role="card_background",
-            border_role="border_color",
-        )
+        container = build_popup_container(border_role="border_color")
         self._status_label = WrappedLabel(
             text=tr("No sync started yet."),
             font_size=TYPOGRAPHY.label,
             bold=True,
         )
-        self._progress_bar = ProgressBar(
-            max=1,
-            value=0,
-            size_hint_y=None,
-            height=COMPONENT_SIZES.progress_height,
-        )
+        self._progress_bar = build_idle_progress_bar()
         self._message_label = WrappedLabel(text="", font_size=TYPOGRAPHY.caption)
         self._trust_host_key_button = AppButton(
             text=tr("Trust SSH Host Key and Retry"),

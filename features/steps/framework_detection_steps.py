@@ -2,30 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
-import tempfile
-from typing import NoReturn, Protocol, TypeVar, cast
+from typing import NoReturn, Protocol, cast
 
-import behave as behave_module  # type: ignore[import-untyped]
-
-from polyglot_site_translator.bootstrap import create_frontend_shell
-from polyglot_site_translator.infrastructure.settings import (
-    build_default_settings_service,
+from features.steps.decorators import given, then, when
+from features.steps.resources import (
+    ManagedTemporaryDirectory,
+    ftp_site_editor,
+    managed_temporary_directory,
+    sqlite_frontend_shell,
 )
 from polyglot_site_translator.presentation.frontend_shell import FrontendShell
-from polyglot_site_translator.presentation.runtime_wiring import (
-    build_default_frontend_services,
-)
-from polyglot_site_translator.presentation.view_models import SiteEditorViewModel
-
-StepFunction = TypeVar("StepFunction", bound=Callable[..., object])
-
-given = cast(
-    Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.given
-)
-when = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.when)
-then = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.then)
 
 
 def _raise_bdd_expectation_failure(location: str) -> NoReturn:
@@ -66,8 +53,8 @@ class BehaveFrameworkDetectionContext(Protocol):
     """
 
     shell: FrontendShell
-    project_temp_dir: tempfile.TemporaryDirectory[str]
-    settings_temp_dir: tempfile.TemporaryDirectory[str]
+    project_temp_dir: ManagedTemporaryDirectory
+    settings_temp_dir: ManagedTemporaryDirectory
     detected_project_path: Path
 
 
@@ -101,14 +88,10 @@ def step_sqlite_site_registry_shell(context: object) -> None:
             Structured value returned by this callable.
     """
     typed_context = _context_with_shell(context)
-    typed_context.settings_temp_dir = tempfile.TemporaryDirectory()
-    typed_context.project_temp_dir = tempfile.TemporaryDirectory()
-    settings_service = build_default_settings_service(
-        config_dir=Path(typed_context.settings_temp_dir.name)
+    typed_context.settings_temp_dir, typed_context.shell = sqlite_frontend_shell(
+        context
     )
-    typed_context.shell = create_frontend_shell(
-        build_default_frontend_services(settings_service=settings_service)
-    )
+    typed_context.project_temp_dir = managed_temporary_directory(context)
 
 
 @given("a local WordPress project exists")
@@ -232,19 +215,10 @@ def step_register_detected_path(context: object) -> None:
     typed_context = _context_with_shell(context)
     typed_context.shell.open_project_editor_create()
     typed_context.shell.save_new_project(
-        SiteEditorViewModel(
-            site_id=None,
+        ftp_site_editor(
             name="Detected Project",
             framework_type="customapp",
             local_path=str(typed_context.detected_project_path),
-            default_locale="en_US",
-            connection_type="ftp",
-            remote_host="ftp.example.com",
-            remote_port="21",
-            remote_username="deploy",
-            remote_password="super-secret",
-            remote_path="/public_html",
-            is_active=True,
         )
     )
 

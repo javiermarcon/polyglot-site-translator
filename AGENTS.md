@@ -154,6 +154,8 @@ Before finishing any non-trivial change, verify explicitly:
 - Ruff passes.
 - Ruff preview check for stateless methods passes repository-wide:
   `python -m ruff check --preview --select PLR6301 .`.
+- Pylint passes over production, test, and BDD code:
+  `python -m pylint --generated-members=bind,setter src tests features/steps`.
 - mypy passes.
 - The changed code still satisfies PEP8, PEP257, and PEP484 explicitly, not only “whatever the
   current tool defaults happen to enforce”.
@@ -346,6 +348,7 @@ Examples:
 python -m ruff check .
 python -m ruff format --check .
 python -m ruff check --preview --select PLR6301 .
+python -m pylint --generated-members=bind,setter src tests features/steps
 python -m mypy .
 python tests/run_docstring_audit.py
 python -m pytest

@@ -309,6 +309,7 @@ Recommended commands:
 .venv/bin/python -m ruff check .
 .venv/bin/python -m ruff format --check .
 .venv/bin/python -m ruff check --preview --select PLR6301 .
+.venv/bin/python -m pylint --generated-members=bind,setter src tests features/steps
 .venv/bin/mypy .
 .venv/bin/python tests/run_docstring_audit.py
 .venv/bin/python -m pytest
@@ -318,6 +319,12 @@ Recommended commands:
 .venv/bin/behave
 .venv/bin/pre-commit run --all-files
 ```
+
+Pylint analyzes production, test, and BDD code with its checks enabled.
+`bind` and `setter` are declared as runtime-provided Kivy members so widget
+event wiring is analyzed without suppressing unrelated diagnostics.
+Repository-wide design ceilings are declared in `pyproject.toml`; duplicate
+code remains an enforced Pylint failure requiring shared ownership.
 
 The repository follows mandatory BDD + TDD for non-trivial work:
 

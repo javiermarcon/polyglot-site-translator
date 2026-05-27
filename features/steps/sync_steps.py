@@ -5,12 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-import tempfile
 import time
-from typing import Any, NoReturn, Protocol, TypeVar, cast
+from typing import Any, NoReturn, Protocol, cast, override
 
-import behave as behave_module  # type: ignore[import-untyped]
-
+from features.steps.decorators import given, then, when
+from features.steps.resources import (
+    ManagedTemporaryDirectory,
+    managed_temporary_directory,
+)
 from polyglot_site_translator.adapters.framework_registry import (
     FrameworkAdapterRegistry,
 )
@@ -28,6 +30,7 @@ from polyglot_site_translator.domain.sync.models import (
     SyncProgressStage,
 )
 from polyglot_site_translator.infrastructure.remote_connections.base import (
+    BaseRemoteConnectionProvider,
     RemoteConnectionOperationError,
 )
 from polyglot_site_translator.infrastructure.remote_connections.registry import (
@@ -50,14 +53,6 @@ from polyglot_site_translator.services.framework_sync_scope import (
 )
 from polyglot_site_translator.services.project_sync import ProjectSyncService
 from polyglot_site_translator.services.remote_connections import RemoteConnectionService
-
-StepFunction = TypeVar("StepFunction", bound=Callable[..., object])
-
-given = cast(
-    Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.given
-)
-when = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.when)
-then = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.then)
 
 
 def _raise_bdd_expectation_failure(location: str) -> NoReturn:
@@ -304,7 +299,7 @@ class ScenarioSyncSession:
 
 
 @dataclass
-class ScenarioSyncProvider:
+class ScenarioSyncProvider(BaseRemoteConnectionProvider):
     """BDD helper for ScenarioSyncProvider.
 
     Attributes:
@@ -343,13 +338,16 @@ class ScenarioSyncProvider:
     upload_failing_hosts: dict[str, str] = field(default_factory=dict)
     created_remote_directories: list[str] = field(default_factory=list)
 
-    @staticmethod
+    @override
     def test_connection(
+        self,
         config: RemoteConnectionConfigInput,
     ) -> RemoteConnectionTestResult:
         """Verify connection.
 
         Args:
+            self:
+                Scenario provider implementing the reusable provider contract.
             config:
                 Value supplied to this callable.
 
@@ -366,6 +364,7 @@ class ScenarioSyncProvider:
             error_code=None,
         )
 
+    @override
     def open_session(self, config: RemoteConnectionConfig) -> ScenarioSyncSession:
         """Handle open session.
 
@@ -485,65 +484,6 @@ class ScenarioSyncProvider:
             )
         return self.file_contents_by_path[remote_path]
 
-    def ensure_remote_directory(
-        self,
-        config: RemoteConnectionConfig,
-        remote_path: str,
-        progress_callback: Callable[[SyncProgressEvent], None] | None = None,
-    ) -> int:
-        """Handle ensure remote directory.
-
-        Args:
-            self:
-                Value supplied to this callable.
-            config:
-                Value supplied to this callable.
-            remote_path:
-                Value supplied to this callable.
-            progress_callback:
-                Value supplied to this callable.
-
-        Returns:
-            value:
-                Structured value returned by this callable.
-        """
-        session = self.open_session(config)
-        try:
-            return session.ensure_remote_directory(remote_path, progress_callback)
-        finally:
-            session.close(progress_callback)
-
-    def upload_file(
-        self,
-        config: RemoteConnectionConfig,
-        remote_path: str,
-        contents: bytes,
-        progress_callback: Callable[[SyncProgressEvent], None] | None = None,
-    ) -> None:
-        """Handle upload file.
-
-        Args:
-            self:
-                Value supplied to this callable.
-            config:
-                Value supplied to this callable.
-            remote_path:
-                Value supplied to this callable.
-            contents:
-                Value supplied to this callable.
-            progress_callback:
-                Value supplied to this callable.
-
-        Returns:
-            value:
-                Structured value returned by this callable.
-        """
-        session = self.open_session(config)
-        try:
-            session.upload_file(remote_path, contents, progress_callback)
-        finally:
-            session.close(progress_callback)
-
 
 class BehaveSyncContext(Protocol):
     """BDD helper for BehaveSyncContext.
@@ -568,7 +508,7 @@ class BehaveSyncContext(Protocol):
     shell: FrontendShell
     sync_provider: ScenarioSyncProvider
     sync_root: Any
-    settings_temp_dir: tempfile.TemporaryDirectory[str]
+    settings_temp_dir: ManagedTemporaryDirectory
     project_ids: dict[str, str]
     sync_screen: SyncScreen
     detail_screen: ProjectDetailScreen
@@ -624,6 +564,7 @@ class _FailingFrameworkSyncScopeService:
             OSError:
                 Raised when this callable hits the corresponding error path.
         """
+        del site
         msg = "broken sync scope"
         raise OSError(msg)
 
@@ -655,7 +596,7 @@ def step_real_sync_shell(context: object) -> None:
             Structured value returned by this callable.
     """
     typed_context = _context(context)
-    typed_context.settings_temp_dir = tempfile.TemporaryDirectory()
+    typed_context.settings_temp_dir = managed_temporary_directory(context)
     typed_context.sync_provider = ScenarioSyncProvider()
     typed_context.project_ids = {}
     settings_service = build_default_settings_service(
@@ -704,7 +645,7 @@ def step_real_sync_shell_with_failing_scope_resolution(context: object) -> None:
             Structured value returned by this callable.
     """
     typed_context = _context(context)
-    typed_context.settings_temp_dir = tempfile.TemporaryDirectory()
+    typed_context.settings_temp_dir = managed_temporary_directory(context)
     typed_context.sync_provider = ScenarioSyncProvider()
     typed_context.project_ids = {}
     settings_service = build_default_settings_service(

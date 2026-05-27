@@ -25,3 +25,13 @@ class SyncOperationError(RuntimeError):
     Attributes:
         None: This type does not declare class-level attributes.
     """
+
+
+SYNC_SCOPE_RESOLUTION_ERRORS = (
+    SyncConfigurationError,
+    SyncScopePersistenceError,
+    LookupError,
+    OSError,
+    RuntimeError,
+    ValueError,
+)

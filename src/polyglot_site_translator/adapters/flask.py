@@ -7,7 +7,11 @@ from pathlib import Path
 from typing import override
 
 from polyglot_site_translator.adapters.base import BaseFrameworkAdapter
-from polyglot_site_translator.adapters.common import read_text_if_present
+from polyglot_site_translator.adapters.common import (
+    new_detection_evidence,
+    python_project_sync_excludes,
+    read_text_if_present,
+)
 from polyglot_site_translator.domain.framework_detection.models import (
     FrameworkDetectionResult,
 )
@@ -84,33 +88,7 @@ class FlaskFrameworkAdapter(BaseFrameworkAdapter):
                     description="Flask-Babel extraction configuration.",
                 ),
             ),
-            excludes=(
-                SyncFilterSpec(
-                    relative_path=".venv",
-                    filter_type=SyncFilterType.DIRECTORY,
-                    description="Project virtual environment.",
-                ),
-                SyncFilterSpec(
-                    relative_path="venv",
-                    filter_type=SyncFilterType.DIRECTORY,
-                    description="Project virtual environment.",
-                ),
-                SyncFilterSpec(
-                    relative_path="__pycache__",
-                    filter_type=SyncFilterType.DIRECTORY,
-                    description="Python bytecode cache.",
-                ),
-                SyncFilterSpec(
-                    relative_path=".mypy_cache",
-                    filter_type=SyncFilterType.DIRECTORY,
-                    description="mypy cache.",
-                ),
-                SyncFilterSpec(
-                    relative_path=".pytest_cache",
-                    filter_type=SyncFilterType.DIRECTORY,
-                    description="pytest cache.",
-                ),
-            ),
+            excludes=python_project_sync_excludes(),
         )
 
     def detect(self, project_path: Path) -> FrameworkDetectionResult:
@@ -132,11 +110,9 @@ class FlaskFrameworkAdapter(BaseFrameworkAdapter):
         translations_dir = project_path / "translations"
         app_package_init = project_path / "app" / "__init__.py"
 
-        evidence: list[str] = []
-        relevant_paths: list[str] = [str(project_path)]
-        config_files: list[str] = []
-        warnings: list[str] = []
-        confidence = 0
+        evidence, relevant_paths, config_files, warnings, confidence = (
+            new_detection_evidence(project_path)
+        )
 
         app_py_content = read_text_if_present(app_py)
         if _contains_flask_markers(app_py_content):
@@ -167,15 +143,8 @@ class FlaskFrameworkAdapter(BaseFrameworkAdapter):
             confidence += 10
 
         if confidence >= FLASK_MATCH_THRESHOLD:
-            return FrameworkDetectionResult(
-                framework_type=self.framework_type,
-                adapter_name=self.adapter_name,
-                matched=True,
-                confidence=min(confidence, 100),
-                evidence=evidence,
-                relevant_paths=relevant_paths,
-                config_files=config_files,
-                warnings=[],
+            return self.matched_detection(
+                confidence, evidence, relevant_paths, config_files
             )
 
         if evidence or app_py.is_file() or wsgi_py.is_file():

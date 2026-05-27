@@ -6,12 +6,15 @@ from collections.abc import Callable
 from pathlib import Path
 import shelve
 from subprocess import CalledProcessError
-import tempfile
-from typing import Protocol, TypeVar, cast
+from typing import Protocol, cast
 
-import behave as behave_module  # type: ignore[import-untyped]
 import polib
 
+from features.steps.decorators import given, then, when
+from features.steps.resources import (
+    ManagedTemporaryDirectory,
+    managed_temporary_directory,
+)
 from polyglot_site_translator.domain.framework_detection.models import (
     FrameworkDetectionResult,
 )
@@ -43,9 +46,11 @@ from polyglot_site_translator.domain.sync.models import (
     SyncProgressEvent,
     SyncResult,
     SyncSummary,
+    empty_sync_summary,
 )
 from polyglot_site_translator.infrastructure.po_compilation import (
     DjangoCompileMessagesStrategy,
+    compile_with_repository,
 )
 from polyglot_site_translator.infrastructure.po_files import PolibPOCatalogRepository
 from polyglot_site_translator.presentation.site_registry_services import (
@@ -54,18 +59,12 @@ from polyglot_site_translator.presentation.site_registry_services import (
 from polyglot_site_translator.presentation.view_models import (
     TranslationOptionsViewModel,
     TranslationWorkflowRequestViewModel,
+    translation_option_values,
 )
 from polyglot_site_translator.services.po_processing import POProcessingService
 
-StepFunction = TypeVar("StepFunction", bound=Callable[..., object])
 _TWO_FAMILIES = 2
 _FOUR_FAMILIES = 4
-
-given = cast(
-    Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.given
-)
-when = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.when)
-then = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.then)
 
 
 class _BehavePOContext(Protocol):
@@ -105,7 +104,7 @@ class _BehavePOContext(Protocol):
     processed_po_text: str
     compiled_mo_paths: tuple[Path, ...]
     po_progress_events: list[POProcessingProgress]
-    temp_dir: tempfile.TemporaryDirectory[str]
+    temp_dir: ManagedTemporaryDirectory
     site_id: str
     site: RegisteredSite
     mo_compilation_frameworks: list[str]
@@ -185,6 +184,7 @@ class _InMemorySiteWorkflowService:
             value:
                 Structured value returned by this callable.
         """
+        del registration
         return RemoteConnectionTestResult(
             success=True,
             connection_type="none",
@@ -219,6 +219,7 @@ class _SyncStub:
             value:
                 Structured value returned by this callable.
         """
+        del progress_callback
         return SyncResult(
             direction=SyncDirection.REMOTE_TO_LOCAL,
             success=True,
@@ -251,20 +252,14 @@ class _SyncStub:
             value:
                 Structured value returned by this callable.
         """
+        del progress_callback
         return SyncResult(
             direction=SyncDirection.LOCAL_TO_REMOTE,
             success=True,
             project_id=site.id,
             connection_type=None,
             local_path=site.local_path,
-            summary=SyncSummary(
-                files_discovered=0,
-                files_downloaded=0,
-                directories_created=0,
-                bytes_downloaded=0,
-                files_uploaded=0,
-                bytes_uploaded=0,
-            ),
+            summary=empty_sync_summary(),
             error=None,
         )
 
@@ -459,23 +454,7 @@ class _RecordingDjangoMOCompilationStrategy:
             Tuple with compiled-file count and failures.
         """
         self.frameworks.append(site.framework_type)
-        compiled = 0
-        failures: list[POCompilationFailure] = []
-        for file_data in files:
-            try:
-                fallback_repository.compile_mo_file(file_data)
-            except POProcessingCompilationError as error:
-                failures.append(
-                    POCompilationFailure(
-                        relative_path=file_data.relative_path,
-                        locale=file_data.locale,
-                        mo_path=str(Path(file_data.relative_path).with_suffix(".mo")),
-                        error_message=str(error),
-                    )
-                )
-                continue
-            compiled += 1
-        return compiled, failures
+        return compile_with_repository(repository=fallback_repository, files=files)
 
 
 class _RecordingMOCompilationStrategyResolver:
@@ -668,7 +647,7 @@ def step_given_site_with_variants(context: object) -> None:
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -707,7 +686,7 @@ def step_given_site_with_untranslated_variants(context: object) -> None:
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -740,7 +719,7 @@ def step_given_site_with_untranslated_variants_and_disabled_mo(context: object) 
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -778,7 +757,7 @@ def step_given_site_with_untranslated_variants_and_disabled_external_translator(
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -809,7 +788,7 @@ def step_given_site_with_untranslated_variants_and_dry_run(context: object) -> N
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -840,7 +819,7 @@ def step_given_site_with_untranslated_variants_and_stats_only(context: object) -
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -871,7 +850,7 @@ def step_given_site_with_fuzzy_and_non_fuzzy_entries(context: object) -> None:
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -908,7 +887,7 @@ def step_given_site_with_untranslated_variants_and_cache(context: object) -> Non
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -940,7 +919,7 @@ def step_given_site_with_inconsistent_translated_variants(context: object) -> No
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -969,7 +948,7 @@ def step_given_site_with_reusable_translations_across_families(context: object) 
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     first_dir = workspace / "plugin_a"
     second_dir = workspace / "plugin_b"
@@ -1002,7 +981,7 @@ def step_given_site_with_multiple_untranslated_entries(context: object) -> None:
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -1035,7 +1014,7 @@ def step_given_site_without_variants(context: object) -> None:
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     site = _build_site(workspace)
     typed.site = site
@@ -1060,7 +1039,7 @@ def step_given_site_with_portuguese_variants(context: object) -> None:
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -1099,7 +1078,7 @@ def step_given_site_with_partial_translation_failure(context: object) -> None:
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -1131,7 +1110,7 @@ def step_given_site_with_partial_mo_compilation_failure(context: object) -> None
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -1161,7 +1140,7 @@ def step_given_django_site_with_po_variants(context: object) -> None:
         None.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     typed.mo_compilation_frameworks = []
     workspace = Path(typed.temp_dir.name)
     (workspace / "manage.py").write_text("print('manage')\n", encoding="utf-8")
@@ -1195,7 +1174,7 @@ def step_given_django_lc_messages_catalog(context: object) -> None:
         None.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     (workspace / "manage.py").write_text("print('manage')\n", encoding="utf-8")
     locale_dir = workspace / "django_tables2" / "locale" / "es" / "LC_MESSAGES"
@@ -1225,7 +1204,7 @@ def step_given_common_framework_po_catalog_layouts(context: object) -> None:
         None.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     django_dir = workspace / "django_app" / "locale" / "es" / "LC_MESSAGES"
     flask_dir = workspace / "flask_app" / "translations" / "es" / "LC_MESSAGES"
@@ -1265,7 +1244,7 @@ def step_given_django_site_with_failing_compilemessages(
         None.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     typed.compilemessages_attempts = []
     workspace = Path(typed.temp_dir.name)
     (workspace / "manage.py").write_text("print('manage')\n", encoding="utf-8")
@@ -1304,7 +1283,7 @@ def step_given_django_site_with_failing_compilemessages_and_fallback(
         None.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     typed.compilemessages_attempts = []
     workspace = Path(typed.temp_dir.name)
     (workspace / "manage.py").write_text("print('manage')\n", encoding="utf-8")
@@ -2526,13 +2505,7 @@ def _build_site(
             local_path=str(workspace),
             default_locale=default_locale,
             is_active=True,
-            compile_mo=options.compile_mo,
-            use_external_translator=options.use_external_translator,
-            use_translation_cache=options.use_translation_cache,
-            only_fuzzy=options.only_fuzzy,
-            dry_run=options.dry_run,
-            stats_only=options.stats_only,
-            report_inconsistencies=options.report_inconsistencies,
+            **translation_option_values(options),
         ),
         remote_connection=None,
     )

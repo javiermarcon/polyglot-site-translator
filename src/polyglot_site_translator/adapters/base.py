@@ -69,4 +69,41 @@ class BaseFrameworkAdapter(ABC):
             value:
                 Structured value returned by this callable.
         """
+        del project_path
         return ()
+
+    def matched_detection(
+        self,
+        confidence: int,
+        evidence: list[str],
+        relevant_paths: list[str],
+        config_files: list[str],
+    ) -> FrameworkDetectionResult:
+        """Build a confirmed detection result owned by this adapter.
+
+        Args:
+            self:
+                Adapter supplying stable framework and adapter identifiers.
+            confidence:
+                Accumulated detection confidence.
+            evidence:
+                Human-readable framework evidence.
+            relevant_paths:
+                Paths supporting the match.
+            config_files:
+                Detected framework configuration files.
+
+        Returns:
+            FrameworkDetectionResult:
+                Confirmed match with bounded confidence and no warnings.
+        """
+        return FrameworkDetectionResult(
+            framework_type=self.framework_type,
+            adapter_name=self.adapter_name,
+            matched=True,
+            confidence=min(confidence, 100),
+            evidence=evidence,
+            relevant_paths=relevant_paths,
+            config_files=config_files,
+            warnings=[],
+        )

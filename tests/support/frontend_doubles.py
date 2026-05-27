@@ -46,6 +46,8 @@ from polyglot_site_translator.presentation.view_models import (
     build_settings_state,
     build_sync_rule_behavior_options,
     build_sync_rule_filter_type_options,
+    no_remote_editor_values,
+    translation_option_values,
 )
 from polyglot_site_translator.services.remote_connections import RemoteConnectionService
 
@@ -133,13 +135,7 @@ def _build_project_detail_from_editor(
             "translation workflows."
         ),
         actions=_default_actions(),
-        compile_mo=editor.compile_mo,
-        use_external_translator=editor.use_external_translator,
-        use_translation_cache=editor.use_translation_cache,
-        only_fuzzy=editor.only_fuzzy,
-        dry_run=editor.dry_run,
-        stats_only=editor.stats_only,
-        report_inconsistencies=editor.report_inconsistencies,
+        **translation_option_values(editor.translation_options),
     )
 
 
@@ -290,6 +286,7 @@ class StubProjectWorkflowService:
             ControlledServiceError:
                 Raised when this callable hits the corresponding error path.
         """
+        del progress_callback
         if self.fail_sync and project_id == "wp-site":
             msg = "Sync preview is unavailable for this project."
             raise ControlledServiceError(msg)
@@ -317,6 +314,7 @@ class StubProjectWorkflowService:
             value:
                 Structured value returned by this callable.
         """
+        del project_id, progress_callback
         return SyncStatusViewModel(
             status="completed",
             files_synced=7,
@@ -394,6 +392,7 @@ class StubProjectWorkflowService:
             ControlledServiceError:
                 Raised when this callable hits the corresponding error path.
         """
+        del request, progress_callback
         if self.fail_po_processing and project_id == "wp-site":
             msg = "Translation workflow is unavailable for this project."
             raise ControlledServiceError(msg)
@@ -568,20 +567,9 @@ class InMemoryProjectRegistryManagementService:
                 framework_type=detail.project.framework.lower(),
                 local_path=detail.project.local_path,
                 default_locale=detail.default_locale,
-                connection_type=NO_REMOTE_CONNECTION_VALUE,
-                remote_host="",
-                remote_port="",
-                remote_username="",
-                remote_password="",
-                remote_path="",
+                **no_remote_editor_values(),
+                **translation_option_values(detail.translation_options),
                 is_active=True,
-                compile_mo=detail.compile_mo,
-                use_external_translator=detail.use_external_translator,
-                use_translation_cache=detail.use_translation_cache,
-                only_fuzzy=detail.only_fuzzy,
-                dry_run=detail.dry_run,
-                stats_only=detail.stats_only,
-                report_inconsistencies=detail.report_inconsistencies,
             ),
             framework_options=build_framework_type_options_from_descriptors(
                 FrameworkAdapterRegistry.discover_installed().list_framework_descriptors()

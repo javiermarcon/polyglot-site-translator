@@ -141,6 +141,8 @@ Examples:
 Current first real implementation:
 
 - `domain/site_registry/` defines typed models, contracts, and explicit errors
+- `domain/site_registry/validation.py` centralizes mandatory text validation
+  shared by registry and remote-configuration application services
 - `domain/remote_connections/` defines typed descriptors, configs, provider/session contracts, session state, and test results
 - `domain/remote_connections/` also persists per-project remote flags such as the filtered-vs-full sync preference
 - `domain/sync/` defines sync direction, remote/local file descriptors, summaries, results, and explicit sync errors

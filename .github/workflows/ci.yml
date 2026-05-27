@@ -52,7 +52,9 @@ jobs:
         run: python -m ruff format --check .
 
       - name: Pylint
-        run: python -m pylint src tests features/steps
+        run: >-
+          python -m pylint --generated-members=bind,setter
+          src tests features/steps
 
       - name: Mypy
         run: python -m mypy src

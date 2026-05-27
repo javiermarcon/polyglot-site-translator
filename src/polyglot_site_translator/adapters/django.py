@@ -10,6 +10,8 @@ from polyglot_site_translator.adapters.base import BaseFrameworkAdapter
 from polyglot_site_translator.adapters.common import (
     find_first_level_directory,
     find_first_level_file,
+    new_detection_evidence,
+    python_project_sync_excludes,
 )
 from polyglot_site_translator.domain.framework_detection.models import (
     FrameworkDetectionResult,
@@ -62,33 +64,7 @@ class DjangoFrameworkAdapter(BaseFrameworkAdapter):
                     description="Django locale catalogs.",
                 ),
             ),
-            excludes=(
-                SyncFilterSpec(
-                    relative_path=".venv",
-                    filter_type=SyncFilterType.DIRECTORY,
-                    description="Project virtual environment.",
-                ),
-                SyncFilterSpec(
-                    relative_path="venv",
-                    filter_type=SyncFilterType.DIRECTORY,
-                    description="Project virtual environment.",
-                ),
-                SyncFilterSpec(
-                    relative_path="__pycache__",
-                    filter_type=SyncFilterType.DIRECTORY,
-                    description="Python bytecode cache.",
-                ),
-                SyncFilterSpec(
-                    relative_path=".mypy_cache",
-                    filter_type=SyncFilterType.DIRECTORY,
-                    description="mypy cache.",
-                ),
-                SyncFilterSpec(
-                    relative_path=".pytest_cache",
-                    filter_type=SyncFilterType.DIRECTORY,
-                    description="pytest cache.",
-                ),
-            ),
+            excludes=python_project_sync_excludes(),
         )
 
     def detect(self, project_path: Path) -> FrameworkDetectionResult:
@@ -110,11 +86,9 @@ class DjangoFrameworkAdapter(BaseFrameworkAdapter):
         asgi_py = find_first_level_file(project_path, "asgi.py")
         locale_dir = find_first_level_directory(project_path, "locale")
 
-        evidence: list[str] = []
-        relevant_paths: list[str] = [str(project_path)]
-        config_files: list[str] = []
-        warnings: list[str] = []
-        confidence = 0
+        evidence, relevant_paths, config_files, warnings, confidence = (
+            new_detection_evidence(project_path)
+        )
 
         if manage_py.is_file():
             evidence.append("manage.py is present at the project root.")
@@ -145,15 +119,8 @@ class DjangoFrameworkAdapter(BaseFrameworkAdapter):
         if manage_py.is_file() and (
             settings_py is not None or wsgi_py is not None or asgi_py is not None
         ):
-            return FrameworkDetectionResult(
-                framework_type=self.framework_type,
-                adapter_name=self.adapter_name,
-                matched=True,
-                confidence=min(confidence, 100),
-                evidence=evidence,
-                relevant_paths=relevant_paths,
-                config_files=config_files,
-                warnings=[],
+            return self.matched_detection(
+                confidence, evidence, relevant_paths, config_files
             )
 
         if evidence:

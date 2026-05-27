@@ -276,6 +276,7 @@ El workflow de calidad del repositorio debe validar explícitamente:
 - `python -m ruff check .`
 - `python -m ruff format --check .`
 - `python -m ruff check --preview --select PLR6301 .`
+- `python -m pylint --generated-members=bind,setter src tests features/steps`
 - `python -m mypy .`
 - `python tests/run_docstring_audit.py`
 - `python -m pytest`
@@ -385,6 +386,7 @@ Comandos recomendados:
 .venv/bin/python -m ruff check .
 .venv/bin/python -m ruff format --check .
 .venv/bin/python -m ruff check --preview --select PLR6301 .
+.venv/bin/python -m pylint --generated-members=bind,setter src tests features/steps
 .venv/bin/mypy .
 .venv/bin/python tests/run_docstring_audit.py
 .venv/bin/python -m pytest
@@ -394,6 +396,13 @@ Comandos recomendados:
 .venv/bin/behave
 .venv/bin/pre-commit run --all-files
 ```
+
+Pylint analiza el codigo productivo, los tests y los steps BDD con sus reglas
+activas. `bind` y `setter` se declaran como miembros que Kivy provee en
+runtime para analizar widgets sin ocultar otros diagnosticos.
+Los limites de diseno globales del repositorio estan declarados en
+`pyproject.toml`; el codigo duplicado continua siendo un fallo de Pylint que
+debe resolverse mediante responsabilidad compartida.
 
 El repositorio sigue un flujo obligatorio BDD + TDD:
 

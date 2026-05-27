@@ -16,8 +16,7 @@ from polyglot_site_translator.domain.remote_connections.models import (
 )
 from polyglot_site_translator.domain.site_registry.models import RegisteredSite
 from polyglot_site_translator.domain.sync.errors import (
-    SyncConfigurationError,
-    SyncScopePersistenceError,
+    SYNC_SCOPE_RESOLUTION_ERRORS,
 )
 from polyglot_site_translator.domain.sync.models import (
     LocalSyncFile,
@@ -28,6 +27,7 @@ from polyglot_site_translator.domain.sync.models import (
     SyncProgressStage,
     SyncResult,
     SyncSummary,
+    empty_sync_summary,
 )
 from polyglot_site_translator.domain.sync.scope import ResolvedSyncScope
 from polyglot_site_translator.infrastructure.remote_connections.base import (
@@ -285,14 +285,7 @@ class ProjectSyncService:
             AssertionError:
                 Raised when this callable hits the corresponding error path.
         """
-        summary = SyncSummary(
-            files_discovered=0,
-            files_downloaded=0,
-            directories_created=0,
-            bytes_downloaded=0,
-            files_uploaded=0,
-            bytes_uploaded=0,
-        )
+        summary = empty_sync_summary()
         remote_connection = site.remote_connection
         if remote_connection is None:
             result = self._failure_result(
@@ -544,14 +537,7 @@ class ProjectSyncService:
             )
         try:
             scope = self._framework_sync_scope_service.resolve_for_site(site)
-        except (
-            SyncConfigurationError,
-            SyncScopePersistenceError,
-            LookupError,
-            OSError,
-            RuntimeError,
-            ValueError,
-        ) as error:
+        except SYNC_SCOPE_RESOLUTION_ERRORS as error:
             return None, self._failure_result(
                 direction=direction,
                 context=_FailureContext(

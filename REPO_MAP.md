@@ -143,6 +143,8 @@ Current frontend base:
   Typed framework-detection contracts, result models, and explicit ambiguity errors.
 
 - `polyglot_site_translator/domain/site_registry/`
+  Typed records, errors, locale handling, and mandatory text validation shared
+  by registry and remote-configuration application services.
   Typed site registry models, repository contracts, and explicit domain errors.
 
 - `polyglot_site_translator/adapters/`
@@ -347,10 +349,19 @@ Current frontend coverage:
 - `features/presentation/sync_filters.feature`
 - `features/presentation/po_processing.feature`
 - `features/steps/po_processing_steps.py`
+- `features/steps/decorators.py`
+  Typed adapters around Behave's runtime-provided step decorators, shared by
+  all BDD step modules.
+- `features/steps/resources.py`
+  Scenario-scoped temporary-directory creation with explicit Behave cleanup
+  registration.
 - `tests/unit/services/test_po_processing_service.py`
 - `tests/unit/test_source_quality_guardrails.py`
   Regression coverage for source import ordering that is intentionally
   stricter than the default linter configuration.
+- `.pre-commit-config.yaml` and `.github/workflows/ci.yml`
+  Repository-wide quality entrypoints, including Ruff/mypy validation and
+  full Pylint analysis across `src`, `tests`, and BDD steps.
 
 If UI tests are added, they should remain isolated and clearly labeled.
 

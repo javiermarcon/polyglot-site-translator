@@ -243,6 +243,14 @@ Current project-detail enrichment entrypoints:
 
 - `polyglot_site_translator.services.site_registry.SiteRegistryService.detect_framework`
 - `polyglot_site_translator.services.framework_detection.FrameworkDetectionService.detect_project`
+
+Current static validation entrypoints:
+
+- `python -m ruff check .`
+- `python -m ruff check --preview --select PLR6301 .`
+- `python -m pylint --generated-members=bind,setter src tests features/steps`
+- `python -m mypy .`
+- `python tests/run_docstring_audit.py`
 - `polyglot_site_translator.presentation.site_registry_services.SiteRegistryPresentationCatalogService.get_project_detail`
 - `polyglot_site_translator.presentation.site_registry_services.SiteRegistryPresentationManagementService.create_project`
 - `polyglot_site_translator.presentation.site_registry_services.SiteRegistryPresentationManagementService.update_project`

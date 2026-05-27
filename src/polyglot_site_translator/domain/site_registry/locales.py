@@ -42,7 +42,7 @@ def normalize_default_locale(value: str, *, label: str = "Default locale") -> st
     invalid_locales = tuple(
         item for item in locale_items if _LOCALE_PATTERN.fullmatch(item) is None
     )
-    if invalid_locales != ():
+    if invalid_locales:
         invalid_list = ", ".join(invalid_locales)
         msg = (
             f"{label} must be a valid locale or a comma-separated list of "

@@ -7,6 +7,9 @@ from pathlib import Path
 from typing import override
 
 from polyglot_site_translator.adapters.base import BaseFrameworkAdapter
+from polyglot_site_translator.adapters.common import (
+    new_detection_evidence,
+)
 from polyglot_site_translator.domain.framework_detection.models import (
     FrameworkDetectionResult,
 )
@@ -88,11 +91,9 @@ class WordPressFrameworkAdapter(BaseFrameworkAdapter):
         wp_includes = project_path / "wp-includes"
         wp_admin = project_path / "wp-admin"
 
-        evidence: list[str] = []
-        relevant_paths: list[str] = [str(project_path)]
-        config_files: list[str] = []
-        warnings: list[str] = []
-        confidence = 0
+        evidence, relevant_paths, config_files, warnings, confidence = (
+            new_detection_evidence(project_path)
+        )
 
         if wp_config.is_file():
             evidence.append("wp-config.php is present at the project root.")
@@ -113,15 +114,8 @@ class WordPressFrameworkAdapter(BaseFrameworkAdapter):
             confidence += 10
 
         if wp_config.is_file() or (wp_content.is_dir() and wp_includes.is_dir()):
-            return FrameworkDetectionResult(
-                framework_type=self.framework_type,
-                adapter_name=self.adapter_name,
-                matched=True,
-                confidence=min(confidence, 100),
-                evidence=evidence,
-                relevant_paths=relevant_paths,
-                config_files=config_files,
-                warnings=[],
+            return self.matched_detection(
+                confidence, evidence, relevant_paths, config_files
             )
 
         if evidence:

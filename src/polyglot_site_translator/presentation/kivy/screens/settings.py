@@ -32,6 +32,11 @@ from polyglot_site_translator.presentation.kivy.settings_layout import (
     build_settings_layout_spec,
 )
 from polyglot_site_translator.presentation.kivy.site_editor_form import (
+    add_editor_section_buttons,
+    add_editor_section_description,
+    build_editor_help_card,
+    build_editor_information_card,
+    build_editor_section_panel,
     find_option_label,
     find_option_value,
 )
@@ -242,29 +247,20 @@ class SettingsScreen(BaseShellScreen):
         panel.add_widget(
             WrappedLabel(text="Settings Sections", font_size=18, bold=True)
         )
-        panel.add_widget(
-            WrappedLabel(
-                text=(
-                    "Plan categories now and enable them later without "
-                    "changing the screen shell."
-                ),
-                font_size=14,
-                color_role="text_muted",
-            )
+        add_editor_section_description(
+            panel,
+            (
+                "Plan categories now and enable them later without "
+                "changing the screen shell."
+            ),
         )
-        for section in state.sections:
-            button = AppButton(
-                text=f"{section.title}\n{section.description}",
-                primary=section.key == state.selected_section_key,
-                height=self._layout_spec.section_button_height,
-            )
-            button.disabled = section.key == state.selected_section_key
-            button.bind(
-                on_release=lambda _widget, key=section.key: (
-                    self._select_settings_section(key)
-                )
-            )
-            panel.add_widget(button)
+        add_editor_section_buttons(
+            panel,
+            state.sections,
+            selected_section_key=state.selected_section_key,
+            button_height=self._layout_spec.section_button_height,
+            on_select=self._select_settings_section,
+        )
         return panel
 
     def _build_section_content(self) -> SurfaceBoxLayout:
@@ -279,23 +275,11 @@ class SettingsScreen(BaseShellScreen):
                 Structured value returned by this callable.
         """
         state = self._require_state()
-        panel = SurfaceBoxLayout(
-            orientation="vertical",
+        panel = build_editor_section_panel(
+            title=state.selected_section_title,
+            description=state.selected_section_description,
             spacing=14,
-            padding=20,
-            size_hint_y=None,
-            background_role="card_background",
-        )
-        panel.bind(minimum_height=panel.setter("height"))
-        panel.add_widget(
-            WrappedLabel(text=state.selected_section_title, font_size=22, bold=True)
-        )
-        panel.add_widget(
-            WrappedLabel(
-                text=state.selected_section_description,
-                font_size=15,
-                color_role="text_muted",
-            )
+            description_font_size=15,
         )
         panel.add_widget(
             _build_information_card(
@@ -2221,17 +2205,7 @@ def _build_information_card(*, title: str, body: str) -> SurfaceBoxLayout:
         value:
             Structured value returned by this callable.
     """
-    card = SurfaceBoxLayout(
-        orientation="vertical",
-        spacing=6,
-        padding=16,
-        size_hint_y=None,
-        background_role="card_background",
-    )
-    card.bind(minimum_height=card.setter("height"))
-    card.add_widget(WrappedLabel(text=title, font_size=18, bold=True))
-    card.add_widget(WrappedLabel(text=body, font_size=14, color_role="text_muted"))
-    return card
+    return build_editor_information_card(title=title, body=body)
 
 
 def _build_field_card(*, title: str, help_text: str) -> SurfaceBoxLayout:
@@ -2247,17 +2221,7 @@ def _build_field_card(*, title: str, help_text: str) -> SurfaceBoxLayout:
         value:
             Structured value returned by this callable.
     """
-    card = SurfaceBoxLayout(
-        orientation="vertical",
-        spacing=8,
-        padding=14,
-        size_hint_y=None,
-        background_role="card_subtle_background",
-    )
-    card.bind(minimum_height=card.setter("height"))
-    card.add_widget(WrappedLabel(text=title, font_size=16, bold=True))
-    card.add_widget(WrappedLabel(text=help_text, font_size=13, color_role="text_muted"))
-    return card
+    return build_editor_help_card(title=title, help_text=help_text)
 
 
 def _build_configured_rule(
@@ -2498,7 +2462,7 @@ def _remove_configured_rule(  # noqa: PLR0913
                 behavior=behavior,
             )
         )
-        if next_rules != ():
+        if next_rules:
             updated_rule_sets.append(
                 FrameworkSyncRuleSet(
                     framework_type=rule_set.framework_type,

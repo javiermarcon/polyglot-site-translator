@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 from kivy.core.window import Window
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.dropdown import DropDown
@@ -14,6 +16,11 @@ from polyglot_site_translator.presentation.kivy.design_tokens import (
     COMPONENT_SIZES,
     SPACING,
     TYPOGRAPHY,
+)
+from polyglot_site_translator.presentation.kivy.widgets.actions import (
+    ActionIntent,
+    ActionRow,
+    build_action_button,
 )
 from polyglot_site_translator.presentation.kivy.widgets.common import (
     AppButton,
@@ -197,6 +204,57 @@ class BaseShellScreen(Screen):  # type: ignore[misc]
         self._content.add_widget(button)
         return button
 
+    @staticmethod
+    def rendered_label_text(label: WrappedLabel) -> str:
+        """Return rendered text from a Kivy workflow summary label.
+
+        Args:
+            label:
+                Label currently rendered by a workflow screen.
+
+        Returns:
+            str:
+                Text exposed to navigation tests and screen observers.
+        """
+        return cast(str, label.text)
+
+    def back_to_selected_project(self) -> None:
+        """Navigate from a workflow summary back to its selected project.
+
+        Args:
+            self:
+                Screen whose shared shell and route manager perform
+                navigation.
+
+        Returns:
+            None.
+        """
+        if self._shell.project_detail_state is not None:
+            self._shell.select_project(self._shell.project_detail_state.project.id)
+        self.show_route("project_detail")
+
+    def add_back_to_project_action(self, callback: object) -> None:
+        """Render the shared workflow back-navigation action.
+
+        Args:
+            self:
+                Screen content owner receiving the action row.
+            callback:
+                Screen-specific Kivy callback invoked when the button is
+                released.
+
+        Returns:
+            None.
+        """
+        actions = ActionRow()
+        back_button = build_action_button(
+            text=tr("Back to Project"),
+            intent=ActionIntent.SECONDARY,
+        )
+        back_button.bind(on_release=callback)
+        actions.add_widget(back_button)
+        self._content.add_widget(actions)
+
     def update_error_label(self) -> None:
         """Refresh the controlled error area.
 
@@ -338,6 +396,86 @@ class BaseShellScreen(Screen):  # type: ignore[misc]
         if self._menu_dropdown is not None:
             self._menu_dropdown.dismiss()
         self.show_route(_route_to_screen_name(route_key))
+
+
+class WorkflowSummaryScreen(BaseShellScreen):
+    """Shared scaffold for project-scoped workflow result screens.
+
+    Attributes:
+        None: This class stores its rendered summary label as private UI state.
+    """
+
+    def __init__(
+        self,
+        *,
+        screen_name: str,
+        title: str,
+        shell: FrontendShell,
+        manager_ref: ScreenManager,
+        subtitle: str = "",
+    ) -> None:
+        """Build common workflow-screen state and navigation.
+
+        Args:
+            self:
+                Workflow screen being initialized.
+            screen_name:
+                Screen-manager identifier.
+            title:
+                Visible translated title key.
+            shell:
+                Presentation shell providing workflow state.
+            manager_ref:
+                Screen manager used for project navigation.
+            subtitle:
+                Visible translated subtitle key.
+
+        Returns:
+            None.
+        """
+        super().__init__(
+            screen_name=screen_name,
+            title=title,
+            subtitle=subtitle,
+            shell=shell,
+            manager_ref=manager_ref,
+        )
+        self._summary_label = WrappedLabel()
+
+    @property
+    def summary_text(self) -> str:
+        """Return rendered workflow summary text for external observation.
+
+        Returns:
+            str:
+                Latest workflow summary label text shown on the screen.
+        """
+        return self.rendered_label_text(self._summary_label)
+
+    def begin_summary_refresh(self) -> None:
+        """Clear the workflow area and install project navigation.
+
+        Returns:
+            None.
+
+        Side Effects:
+            Rebuilds the screen content before a concrete workflow renders
+            its current state.
+        """
+        self.clear_content()
+        self.add_back_to_project_action(self._back_to_project)
+
+    def _back_to_project(self, *_args: object) -> None:
+        """Navigate from a workflow result to its selected project.
+
+        Args:
+            *_args:
+                Event values emitted by the Kivy button callback.
+
+        Returns:
+            None.
+        """
+        self.back_to_selected_project()
 
 
 def _route_to_screen_name(route_key: str) -> str:

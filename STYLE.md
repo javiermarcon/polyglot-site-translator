@@ -11,6 +11,7 @@ This project must follow:
 The repository should also remain compatible with:
 
 - Ruff for linting and formatting
+- Pylint for repository-wide static validation
 - mypy for static type checking
 - pytest for tests
 
@@ -65,6 +66,14 @@ Interpretation for this repository:
   entrypoint factory before a documented lazy import.
 - Validate these rules with the source import-order regression test and
   `ruff --preview --select PLR6301 .`.
+- Validate all analyzed code globally with
+  `pylint --generated-members=bind,setter src tests features/steps`;
+  `bind` and `setter` model runtime-provided Kivy widget event methods and do
+  not disable any Pylint diagnostic.
+- Pylint design checks remain enabled with repository-wide upper bounds in
+  `pyproject.toml`. Those bounds account for typed workflow DTOs and the
+  current orchestration surfaces; new code must not exceed them, and repeated
+  code remains a failing diagnostic rather than a tolerated exemption.
 
 ---
 

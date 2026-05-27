@@ -273,6 +273,8 @@ Before concluding a non-trivial change, verify:
 - tests exist for the changed behavior
 - code remains type-checkable
 - code and docs still satisfy PEP8, PEP257, PEP484, Ruff, and mypy expectations explicitly
+- full Pylint validation still passes across source, tests, and BDD steps
+  without per-file exclusions or disabled diagnostic classes
 - the UI layer did not absorb infrastructure concerns
 - framework-specific rules remain isolated behind adapters/plugins
 

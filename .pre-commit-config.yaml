@@ -41,41 +41,42 @@ repos:
     hooks:
       - id: source-import-order-guardrail
         name: source import order guardrail
-        entry: python -m pytest tests/unit/test_source_quality_guardrails.py
-        language: python
-        additional_dependencies: [pytest>=9.0.3]
+        entry: .venv/bin/python -m pytest tests/unit/test_source_quality_guardrails.py
+        language: system
         pass_filenames: false
 
       - id: pylint
         name: pylint
-        entry: python -m pylint src tests features/steps
+        entry: >-
+          .venv/bin/python -m pylint --generated-members=bind,setter
+          src tests features/steps
         language: system
         pass_filenames: false
 
       - id: mypy
         name: mypy
-        entry: python -m mypy src tests features/steps
+        entry: .venv/bin/python -m mypy src tests features/steps
         language: system
         pass_filenames: false
         stages: [manual]
 
       - id: pytest-unit
         name: pytest unit
-        entry: python -m pytest tests/unit
+        entry: .venv/bin/python -m pytest tests/unit
         language: system
         pass_filenames: false
         stages: [manual]
 
       - id: pytest-integration
         name: pytest integration
-        entry: python -m pytest tests/integration
+        entry: .venv/bin/python -m pytest tests/integration
         language: system
         pass_filenames: false
         stages: [manual]
 
       - id: behave
         name: behave
-        entry: python -m behave
+        entry: .venv/bin/python -m behave
         language: system
         pass_filenames: false
         stages: [manual]

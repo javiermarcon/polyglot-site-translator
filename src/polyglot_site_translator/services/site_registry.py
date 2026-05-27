@@ -29,6 +29,7 @@ from polyglot_site_translator.domain.site_registry.models import (
     SiteProject,
     SiteRegistrationInput,
 )
+from polyglot_site_translator.domain.site_registry.validation import require_text
 from polyglot_site_translator.services.framework_detection import (
     FrameworkDetectionService,
 )
@@ -86,12 +87,12 @@ class SiteRegistryService:
             RegisteredSite(
                 project=SiteProject(
                     id=site_id,
-                    name=_require_text(registration.name, "Site name"),
+                    name=require_text(registration.name, "Site name"),
                     framework_type=_resolve_framework_type(
                         registration=registration,
                         framework_detection_service=self._framework_detection_service,
                     ),
-                    local_path=_require_text(registration.local_path, "Local path"),
+                    local_path=require_text(registration.local_path, "Local path"),
                     default_locale=normalize_default_locale(
                         registration.default_locale
                     ),
@@ -165,12 +166,12 @@ class SiteRegistryService:
             RegisteredSite(
                 project=SiteProject(
                     id=existing_site.id,
-                    name=_require_text(registration.name, "Site name"),
+                    name=require_text(registration.name, "Site name"),
                     framework_type=_resolve_framework_type(
                         registration=registration,
                         framework_detection_service=self._framework_detection_service,
                     ),
-                    local_path=_require_text(registration.local_path, "Local path"),
+                    local_path=require_text(registration.local_path, "Local path"),
                     default_locale=normalize_default_locale(
                         registration.default_locale
                     ),
@@ -307,30 +308,6 @@ class SiteRegistryService:
         return self._remote_connection_service.test_connection(remote_connection)
 
 
-def _require_text(value: str, label: str) -> str:
-    """Validate and return text.
-
-    Args:
-        value:
-            Value supplied to this callable.
-        label:
-            Value supplied to this callable.
-
-    Returns:
-        value:
-            Structured value returned by this callable.
-
-    Raises:
-        SiteRegistryValidationError:
-            Raised when this callable hits the corresponding error path.
-    """
-    normalized_value = value.strip()
-    if normalized_value:
-        return normalized_value
-    msg = f"{label} must not be empty."
-    raise SiteRegistryValidationError(msg)
-
-
 def _resolve_framework_type(
     *,
     registration: SiteRegistrationInput,
@@ -348,7 +325,7 @@ def _resolve_framework_type(
         value:
             Structured value returned by this callable.
     """
-    provided_framework_type = _require_text(
+    provided_framework_type = require_text(
         registration.framework_type, "Framework type"
     )
     if framework_detection_service is None:

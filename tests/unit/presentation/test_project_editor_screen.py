@@ -11,13 +11,13 @@ import pytest
 from polyglot_site_translator.app import create_kivy_app
 from polyglot_site_translator.presentation.kivy.screens.project_editor import (
     _build_information_card,
-    _with_rule_enabled,
 )
 from polyglot_site_translator.presentation.router import RouteName
 from polyglot_site_translator.presentation.view_models import (
     RemoteConnectionTestResultViewModel,
     SiteEditorViewModel,
     SyncRuleEditorItemViewModel,
+    with_sync_rule_enabled,
 )
 from tests.support.frontend_doubles import build_seeded_services
 
@@ -276,7 +276,7 @@ def test_project_editor_helper_functions_cover_information_and_rule_updates() ->
         is_enabled=True,
         is_removable=True,
     )
-    updated_item = _with_rule_enabled(item, is_enabled=False)
+    updated_item = with_sync_rule_enabled(item, is_enabled=False)
 
     card_texts = [widget.text for widget in card.children if hasattr(widget, "text")]
     assert "Project Editor" in card_texts

@@ -362,7 +362,7 @@ class POProcessingService:
             discovered_files=discovered_files,
             locales=configured_locales,
         )
-        if target_files == ():
+        if not target_files:
             return _build_empty_processing_result(
                 site=site, cache_settings=cache_settings
             )

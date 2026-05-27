@@ -13,10 +13,12 @@ from kivy.uix.popup import Popup
 from kivy.uix.textinput import TextInput
 from kivy_garden.filebrowser import FileBrowser
 
+from polyglot_site_translator.presentation.kivy.site_editor_form import (
+    build_editor_control_card,
+)
 from polyglot_site_translator.presentation.kivy.widgets.common import (
     AppButton,
     SurfaceBoxLayout,
-    WrappedLabel,
 )
 
 
@@ -285,14 +287,6 @@ def build_labeled_path_field(
         value:
             Structured value returned by this callable.
     """
-    card = SurfaceBoxLayout(
-        orientation="vertical",
-        spacing=8,
-        padding=14,
-        size_hint_y=None,
-        background_role="card_subtle_background",
-    )
-    card.bind(minimum_height=card.setter("height"))
-    card.add_widget(WrappedLabel(text=label, font_size=16, bold=True))
+    card = build_editor_control_card(title=label)
     card.add_widget(build_path_input_row(text_input, picker))
     return card

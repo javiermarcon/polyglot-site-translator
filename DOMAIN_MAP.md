@@ -50,6 +50,7 @@ Manage the local record of sites or projects known to the application.
 - persisted per-project sync-mode preference for adapter-filtered vs full remote sync
 - persisted project-specific sync rule overrides layered on top of adapter defaults
 - encrypted remote password persistence
+- mandatory text validation shared by registry and remote-configuration services
 - preferred locales
 - persisted per-project `.mo` compilation preference
 - persisted per-project external-translator preference

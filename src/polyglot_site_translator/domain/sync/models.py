@@ -156,6 +156,23 @@ class SyncSummary:
     bytes_uploaded: int = 0
 
 
+def empty_sync_summary() -> SyncSummary:
+    """Return a sync summary whose transfer counters start at zero.
+
+    Returns:
+        SyncSummary:
+            Empty counter collection used before any files are transferred.
+    """
+    return SyncSummary(
+        files_discovered=0,
+        files_downloaded=0,
+        directories_created=0,
+        bytes_downloaded=0,
+        files_uploaded=0,
+        bytes_uploaded=0,
+    )
+
+
 @dataclass(frozen=True)
 class SyncError:
     """Structured sync failure information.

@@ -86,6 +86,7 @@ class RepositoryMOCompilationStrategy:
             tuple[int, list[POCompilationFailure]]:
                 Count of compiled artifacts and structured per-file failures.
         """
+        del site
         return compile_with_repository(
             repository=fallback_repository,
             files=files,
