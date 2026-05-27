@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import shelve
-from typing import cast
+from typing import cast, override
 
 import pytest
 
@@ -229,6 +229,7 @@ def test_shelve_translation_cache_wraps_close_errors(tmp_path: Path) -> None:
             None: This type does not declare class-level attributes.
         """
 
+        @override
         def close(self) -> None:
             """Handle close.
 

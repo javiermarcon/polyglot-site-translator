@@ -11,8 +11,10 @@ NON_PYTEST_ASSERTION_ROOTS = (
     REPOSITORY_ROOT / "src",
     REPOSITORY_ROOT / "features",
 )
-SITE_REGISTRY_STEPS_PATH = (
-    REPOSITORY_ROOT / "features" / "steps" / ("site_registry_steps.py")
+DEEPSOURCE_ANALYSIS_ROOTS = (
+    REPOSITORY_ROOT / "src",
+    REPOSITORY_ROOT / "features",
+    REPOSITORY_ROOT / "tests" / "support",
 )
 SYNC_STEPS_PATH = REPOSITORY_ROOT / "features" / "steps" / "sync_steps.py"
 KIVY_APP_PATH = (
@@ -23,6 +25,7 @@ KIVY_APP_PATH = (
     / "kivy"
     / "app.py"
 )
+CI_WORKFLOW_PATH = REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml"
 
 
 def _python_files(paths: Iterable[Path]) -> list[Path]:
@@ -152,16 +155,80 @@ def test_non_pytest_sources_do_not_use_global_statements() -> None:
     assert violations == []
 
 
-def test_site_registry_steps_do_not_hardcode_tmp_paths() -> None:
-    """Ensure site registry BDD steps use tempfile-managed paths.
+def test_test_and_bdd_sources_do_not_hardcode_tmp_paths() -> None:
+    """Ensure test and BDD sources use fixture-managed temporary paths.
 
     Returns:
         value:
-            None. The pytest assertion reports hardcoded temporary paths.
+            None. The pytest assertion reports source files containing
+            hardcoded temporary paths.
     """
-    source = SITE_REGISTRY_STEPS_PATH.read_text(encoding="utf-8")
+    temporary_root = "/" + "tmp"
+    var_temporary_root = "/var" + temporary_root
+    violations: list[str] = []
+    for path in _python_files(
+        (REPOSITORY_ROOT / "tests", REPOSITORY_ROOT / "features")
+    ):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and (
+                    node.value == temporary_root
+                    or node.value.startswith(f"{temporary_root}/")
+                    or node.value == var_temporary_root
+                    or node.value.startswith(f"{var_temporary_root}/")
+                )
+            ):
+                relative_path = path.relative_to(REPOSITORY_ROOT)
+                violations.append(f"{relative_path}:{node.lineno}")
+    for path in sorted((REPOSITORY_ROOT / "features").rglob("*.feature")):
+        source = path.read_text(encoding="utf-8")
+        if f'"{temporary_root}' in source or f'"{var_temporary_root}' in source:
+            violations.append(str(path.relative_to(REPOSITORY_ROOT)))
 
-    assert "/tmp" not in source
+    assert violations == []
+
+
+def test_runtime_and_test_support_do_not_delete_unused_parameters() -> None:
+    """Reject ``del`` statements used only to mask ignored parameters.
+
+    Returns:
+        value:
+            None. The pytest assertion reports symbols violating DeepSource
+            ``PTC-W0043`` in source, BDD, or shared test-support modules.
+    """
+    violations: list[str] = []
+    for path in _python_files(DEEPSOURCE_ANALYSIS_ROOTS):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for function in (
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        ):
+            parameters = {
+                parameter.arg
+                for parameter in (
+                    *function.args.posonlyargs,
+                    *function.args.args,
+                    *function.args.kwonlyargs,
+                )
+            }
+            if function.args.vararg is not None:
+                parameters.add(function.args.vararg.arg)
+            if function.args.kwarg is not None:
+                parameters.add(function.args.kwarg.arg)
+            for node in ast.walk(function):
+                if isinstance(node, ast.Delete):
+                    for target in node.targets:
+                        if isinstance(target, ast.Name) and target.id in parameters:
+                            relative_path = path.relative_to(REPOSITORY_ROOT)
+                            violations.append(
+                                f"{relative_path}:{node.lineno}: del {target.id}"
+                            )
+
+    assert violations == []
 
 
 def test_sync_steps_use_public_progress_popup_api() -> None:
@@ -178,6 +245,9 @@ def test_sync_steps_use_public_progress_popup_api() -> None:
     assert "_status_label" not in source
     assert "_message_label" not in source
     assert "_trust_host_key_button" not in source
+    assert "._summary_label" not in source
+    assert "._start_sync(" not in source
+    assert "app._shell" not in source
 
 
 def test_kivy_app_instance_attributes_are_introduced_in_init() -> None:
@@ -203,3 +273,20 @@ def test_kivy_app_instance_attributes_are_introduced_in_init() -> None:
             violations.append(f"{method_name}: self.{attribute}")
 
     assert violations == []
+
+
+def test_ci_installs_src_layout_package_before_running_pytest() -> None:
+    """Ensure CI imports the application through its packaging contract.
+
+    Returns:
+        value:
+            None. The pytest assertion reports a workflow that tries to load
+            tests before installing the ``src``-layout application package.
+    """
+    workflow = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
+    editable_install = "python -m pip install -e ."
+    pytest_step = "- name: Pytest"
+
+    assert editable_install in workflow
+    assert pytest_step in workflow
+    assert workflow.index(editable_install) < workflow.index(pytest_step)

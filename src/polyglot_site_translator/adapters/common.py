@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from polyglot_site_translator.domain.sync.scope import SyncFilterSpec, SyncFilterType
+
 
 def find_first_level_file(project_path: Path, filename: str) -> Path | None:
     """Return the first matching file found at the project root or one level below.
@@ -70,3 +72,57 @@ def read_text_if_present(path: Path) -> str:
         return ""
     except UnicodeDecodeError:
         return ""
+
+
+def python_project_sync_excludes() -> tuple[SyncFilterSpec, ...]:
+    """Return shared sync exclusions for Python framework project trees.
+
+    Returns:
+        tuple[SyncFilterSpec, ...]:
+            Virtual-environment, bytecode, and development-cache directories
+            that Django and Flask projects must not synchronize.
+    """
+    return (
+        SyncFilterSpec(
+            relative_path=".venv",
+            filter_type=SyncFilterType.DIRECTORY,
+            description="Project virtual environment.",
+        ),
+        SyncFilterSpec(
+            relative_path="venv",
+            filter_type=SyncFilterType.DIRECTORY,
+            description="Project virtual environment.",
+        ),
+        SyncFilterSpec(
+            relative_path="__pycache__",
+            filter_type=SyncFilterType.DIRECTORY,
+            description="Python bytecode cache.",
+        ),
+        SyncFilterSpec(
+            relative_path=".mypy_cache",
+            filter_type=SyncFilterType.DIRECTORY,
+            description="mypy cache.",
+        ),
+        SyncFilterSpec(
+            relative_path=".pytest_cache",
+            filter_type=SyncFilterType.DIRECTORY,
+            description="pytest cache.",
+        ),
+    )
+
+
+def new_detection_evidence(
+    project_path: Path,
+) -> tuple[list[str], list[str], list[str], list[str], int]:
+    """Create mutable evidence accumulators for one adapter inspection.
+
+    Args:
+        project_path:
+            Root path being inspected by a framework adapter.
+
+    Returns:
+        tuple[list[str], list[str], list[str], list[str], int]:
+            Evidence, relevant paths, configuration files, warnings and the
+            initial confidence value.
+    """
+    return [], [str(project_path)], [], [], 0

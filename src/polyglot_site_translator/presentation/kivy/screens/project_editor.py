@@ -15,6 +15,11 @@ from kivy.uix.widget import Widget
 from polyglot_site_translator.presentation.frontend_shell import FrontendShell
 from polyglot_site_translator.presentation.kivy.screens.base import BaseShellScreen
 from polyglot_site_translator.presentation.kivy.site_editor_form import (
+    add_editor_section_buttons,
+    add_editor_section_description,
+    build_editor_control_card,
+    build_editor_information_card,
+    build_editor_section_panel,
     build_remote_password_field_card,
     build_site_editor_field_card,
     build_site_editor_spinner,
@@ -36,6 +41,7 @@ from polyglot_site_translator.presentation.view_models import (
     SettingsOptionViewModel,
     SiteEditorViewModel,
     SyncRuleEditorItemViewModel,
+    with_sync_rule_enabled,
 )
 
 from ..widgets.ssh_host_key_trust_dialog import (
@@ -71,7 +77,7 @@ class ProjectEditorScreen(BaseShellScreen):
             subtitle=(
                 "Create or update site registry records without exposing SQL in the UI."
             ),
-            shell=shell,
+            frontend_shell=shell,
             manager_ref=manager_ref,
         )
         self.add_nav_button("Back to Projects", self._back_to_projects, primary=False)
@@ -215,29 +221,20 @@ class ProjectEditorScreen(BaseShellScreen):
         panel.add_widget(
             WrappedLabel(text="Project Settings Sections", font_size=18, bold=True)
         )
-        panel.add_widget(
-            WrappedLabel(
-                text=(
-                    "Navigate the project configuration by domain instead of "
-                    "editing one flat form."
-                ),
-                font_size=14,
-                color_role="text_muted",
-            )
+        add_editor_section_description(
+            panel,
+            (
+                "Navigate the project configuration by domain instead of "
+                "editing one flat form."
+            ),
         )
-        for section in state.sections:
-            button = AppButton(
-                text=f"{section.title}\n{section.description}",
-                primary=section.key == state.selected_section_key,
-                height=72,
-            )
-            button.disabled = section.key == state.selected_section_key
-            button.bind(
-                on_release=lambda _widget, key=section.key: (
-                    self._select_project_editor_section(key)
-                )
-            )
-            panel.add_widget(button)
+        add_editor_section_buttons(
+            panel,
+            state.sections,
+            selected_section_key=state.selected_section_key,
+            button_height=72,
+            on_select=self._select_project_editor_section,
+        )
         return panel
 
     def _build_section_content(
@@ -255,23 +252,11 @@ class ProjectEditorScreen(BaseShellScreen):
             value:
                 Structured value returned by this callable.
         """
-        panel = SurfaceBoxLayout(
-            orientation="vertical",
+        panel = build_editor_section_panel(
+            title=state.selected_section_title,
+            description=state.selected_section_description,
             spacing=12,
-            padding=20,
-            size_hint_y=None,
-            background_role="card_background",
-        )
-        panel.bind(minimum_height=panel.setter("height"))
-        panel.add_widget(
-            WrappedLabel(text=state.selected_section_title, font_size=22, bold=True)
-        )
-        panel.add_widget(
-            WrappedLabel(
-                text=state.selected_section_description,
-                font_size=14,
-                color_role="text_muted",
-            )
+            description_font_size=14,
         )
         panel.add_widget(
             WrappedLabel(
@@ -546,15 +531,7 @@ class ProjectEditorScreen(BaseShellScreen):
             value:
                 Structured value returned by this callable.
         """
-        card = SurfaceBoxLayout(
-            orientation="vertical",
-            spacing=8,
-            padding=14,
-            size_hint_y=None,
-            background_role="card_subtle_background",
-        )
-        card.bind(minimum_height=card.setter("height"))
-        card.add_widget(WrappedLabel(text="Is Active", font_size=16, bold=True))
+        card = build_editor_control_card(title="Is Active")
         row = BoxLayout(
             orientation="horizontal", spacing=12, size_hint_y=None, height=40
         )
@@ -581,15 +558,7 @@ class ProjectEditorScreen(BaseShellScreen):
             value:
                 Structured value returned by this callable.
         """
-        card = SurfaceBoxLayout(
-            orientation="vertical",
-            spacing=8,
-            padding=14,
-            size_hint_y=None,
-            background_role="card_subtle_background",
-        )
-        card.bind(minimum_height=card.setter("height"))
-        card.add_widget(WrappedLabel(text="Compile MO Files", font_size=16, bold=True))
+        card = build_editor_control_card(title="Compile MO Files")
         row = BoxLayout(
             orientation="horizontal", spacing=12, size_hint_y=None, height=40
         )
@@ -625,17 +594,7 @@ class ProjectEditorScreen(BaseShellScreen):
             value:
                 Structured value returned by this callable.
         """
-        card = SurfaceBoxLayout(
-            orientation="vertical",
-            spacing=8,
-            padding=14,
-            size_hint_y=None,
-            background_role="card_subtle_background",
-        )
-        card.bind(minimum_height=card.setter("height"))
-        card.add_widget(
-            WrappedLabel(text="Use External Translator", font_size=16, bold=True)
-        )
+        card = build_editor_control_card(title="Use External Translator")
         row = BoxLayout(
             orientation="horizontal", spacing=12, size_hint_y=None, height=40
         )
@@ -670,15 +629,7 @@ class ProjectEditorScreen(BaseShellScreen):
             value:
                 Structured value returned by this callable.
         """
-        card = SurfaceBoxLayout(
-            orientation="vertical",
-            spacing=8,
-            padding=14,
-            size_hint_y=None,
-            background_role="card_subtle_background",
-        )
-        card.bind(minimum_height=card.setter("height"))
-        card.add_widget(WrappedLabel(text="Dry-run", font_size=16, bold=True))
+        card = build_editor_control_card(title="Dry-run")
         row = BoxLayout(
             orientation="horizontal", spacing=12, size_hint_y=None, height=40
         )
@@ -707,17 +658,7 @@ class ProjectEditorScreen(BaseShellScreen):
             value:
                 Structured value returned by this callable.
         """
-        card = SurfaceBoxLayout(
-            orientation="vertical",
-            spacing=8,
-            padding=14,
-            size_hint_y=None,
-            background_role="card_subtle_background",
-        )
-        card.bind(minimum_height=card.setter("height"))
-        card.add_widget(
-            WrappedLabel(text="Only Fuzzy Entries", font_size=16, bold=True)
-        )
+        card = build_editor_control_card(title="Only Fuzzy Entries")
         row = BoxLayout(
             orientation="horizontal", spacing=12, size_hint_y=None, height=40
         )
@@ -748,17 +689,7 @@ class ProjectEditorScreen(BaseShellScreen):
             value:
                 Structured value returned by this callable.
         """
-        card = SurfaceBoxLayout(
-            orientation="vertical",
-            spacing=8,
-            padding=14,
-            size_hint_y=None,
-            background_role="card_subtle_background",
-        )
-        card.bind(minimum_height=card.setter("height"))
-        card.add_widget(
-            WrappedLabel(text="Use Translation Cache", font_size=16, bold=True)
-        )
+        card = build_editor_control_card(title="Use Translation Cache")
         row = BoxLayout(
             orientation="horizontal", spacing=12, size_hint_y=None, height=40
         )
@@ -792,15 +723,7 @@ class ProjectEditorScreen(BaseShellScreen):
             value:
                 Structured value returned by this callable.
         """
-        card = SurfaceBoxLayout(
-            orientation="vertical",
-            spacing=8,
-            padding=14,
-            size_hint_y=None,
-            background_role="card_subtle_background",
-        )
-        card.bind(minimum_height=card.setter("height"))
-        card.add_widget(WrappedLabel(text="Stats Only", font_size=16, bold=True))
+        card = build_editor_control_card(title="Stats Only")
         row = BoxLayout(
             orientation="horizontal", spacing=12, size_hint_y=None, height=40
         )
@@ -833,17 +756,7 @@ class ProjectEditorScreen(BaseShellScreen):
             value:
                 Structured value returned by this callable.
         """
-        card = SurfaceBoxLayout(
-            orientation="vertical",
-            spacing=8,
-            padding=14,
-            size_hint_y=None,
-            background_role="card_subtle_background",
-        )
-        card.bind(minimum_height=card.setter("height"))
-        card.add_widget(
-            WrappedLabel(text="Report Inconsistencies", font_size=16, bold=True)
-        )
+        card = build_editor_control_card(title="Report Inconsistencies")
         row = BoxLayout(
             orientation="horizontal", spacing=12, size_hint_y=None, height=40
         )
@@ -1134,17 +1047,7 @@ class ProjectEditorScreen(BaseShellScreen):
             value:
                 Structured value returned by this callable.
         """
-        card = SurfaceBoxLayout(
-            orientation="vertical",
-            spacing=8,
-            padding=14,
-            size_hint_y=None,
-            background_role="card_subtle_background",
-        )
-        card.bind(minimum_height=card.setter("height"))
-        card.add_widget(
-            WrappedLabel(text="Use Adapter Sync Filters", font_size=16, bold=True)
-        )
+        card = build_editor_control_card(title="Use Adapter Sync Filters")
         row = BoxLayout(
             orientation="horizontal", spacing=12, size_hint_y=None, height=40
         )
@@ -1252,7 +1155,9 @@ class ProjectEditorScreen(BaseShellScreen):
         """
         current_items = self._current_sync_rule_items(state)
         next_items = tuple(
-            item if item.rule_key != rule_key else _with_rule_enabled(item, is_enabled)
+            item
+            if item.rule_key != rule_key
+            else with_sync_rule_enabled(item, is_enabled)
             for item in current_items
         )
         editor = self._collect_editor_from_form(state, sync_rule_items=next_items)
@@ -1390,44 +1295,42 @@ class ProjectEditorScreen(BaseShellScreen):
             raise ValueError(msg)
         return state
 
-    def _require_text(self, field: TextInput | None) -> str:
-        """Validate and return text.
+    @staticmethod
+    def _require_text(field: TextInput | None) -> str:
+        """Return normalized text from an available editor input.
 
         Args:
-            self:
-                Value supplied to this callable.
             field:
-                Value supplied to this callable.
+                Required rendered text input from the editor form.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            str:
+                Trimmed field contents.
 
         Raises:
             ValueError:
-                Raised when this callable hits the corresponding error path.
+                Raised when the form field has not been rendered.
         """
         if field is None:
             msg = "Project editor input field is not available."
             raise ValueError(msg)
         return str(field.text).strip()
 
-    def _optional_text(self, field: TextInput | None) -> str:
-        """Handle optional text.
+    @staticmethod
+    def _optional_text(field: TextInput | None) -> str:
+        """Return normalized text for a rendered optional-value field.
 
         Args:
-            self:
-                Value supplied to this callable.
             field:
-                Value supplied to this callable.
+                Text input for an optional value once its form is rendered.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            str:
+                Trimmed field contents, which may be empty.
 
         Raises:
             ValueError:
-                Raised when this callable hits the corresponding error path.
+                Raised when the rendered form input is unavailable.
         """
         if field is None:
             msg = "Project editor input field is not available."
@@ -1642,28 +1545,27 @@ class ProjectEditorScreen(BaseShellScreen):
             != ""
         )
 
+    @staticmethod
     def _require_framework_value(
-        self,
         options: list[SettingsOptionViewModel],
         field: Spinner | None,
     ) -> str:
-        """Validate and return framework value.
+        """Map a rendered framework selection to its persisted value.
 
         Args:
-            self:
-                Value supplied to this callable.
             options:
-                Value supplied to this callable.
+                Supported framework labels and stored values.
             field:
-                Value supplied to this callable.
+                Required rendered framework selector.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            str:
+                Stored value matching the selected display label.
 
         Raises:
             ValueError:
-                Raised when this callable hits the corresponding error path.
+                Raised when the selector is unavailable or has an unsupported
+                label.
         """
         if field is None:
             msg = "Project editor input field is not available."
@@ -1727,43 +1629,4 @@ def _build_information_card(*, title: str, body: str) -> SurfaceBoxLayout:
         value:
             Structured value returned by this callable.
     """
-    card = SurfaceBoxLayout(
-        orientation="vertical",
-        spacing=6,
-        padding=16,
-        size_hint_y=None,
-        background_role="card_background",
-    )
-    card.bind(minimum_height=card.setter("height"))
-    card.add_widget(WrappedLabel(text=title, font_size=18, bold=True))
-    card.add_widget(WrappedLabel(text=body, font_size=14, color_role="text_muted"))
-    return card
-
-
-def _with_rule_enabled(
-    item: SyncRuleEditorItemViewModel,
-    is_enabled: bool,
-) -> SyncRuleEditorItemViewModel:
-    """Return rule enabled.
-
-    Args:
-        item:
-            Value supplied to this callable.
-        is_enabled:
-            Value supplied to this callable.
-
-    Returns:
-        value:
-            Structured value returned by this callable.
-    """
-    return SyncRuleEditorItemViewModel(
-        rule_key=item.rule_key,
-        target_rule_key=item.target_rule_key,
-        relative_path=item.relative_path,
-        filter_type=item.filter_type,
-        behavior=item.behavior,
-        description=item.description,
-        source=item.source,
-        is_enabled=is_enabled,
-        is_removable=item.is_removable,
-    )
+    return build_editor_information_card(title=title, body=body)

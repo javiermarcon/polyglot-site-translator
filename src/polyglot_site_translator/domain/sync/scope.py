@@ -107,7 +107,7 @@ class AdapterSyncScope:
             value:
                 Structured value returned by this callable.
         """
-        return self.filters == () and self.excludes == ()
+        return not self.filters and not self.excludes
 
 
 @dataclass(frozen=True)
@@ -365,6 +365,38 @@ class ResolvedSyncScope:
     excludes: tuple[SyncFilterSpec, ...] = ()
     catalog_rules: tuple[ResolvedSyncRule, ...] = ()
 
+    @classmethod
+    def adapter_unavailable(
+        cls,
+        *,
+        framework_type: str,
+        message: str,
+        catalog_rules: tuple[ResolvedSyncRule, ...] = (),
+    ) -> ResolvedSyncScope:
+        """Build a scope result for a framework lacking an active adapter.
+
+        Args:
+            framework_type:
+                Normalized framework type associated with the project.
+            message:
+                User-visible reason no adapter-derived scope was produced.
+            catalog_rules:
+                Rule metadata retained for display or later editing.
+
+        Returns:
+            ResolvedSyncScope:
+                Unfiltered result marked as adapter unavailable.
+        """
+        return cls(
+            framework_type=framework_type,
+            adapter_name=None,
+            status=SyncScopeStatus.ADAPTER_UNAVAILABLE,
+            filters=(),
+            excludes=(),
+            message=message,
+            catalog_rules=catalog_rules,
+        )
+
     @property
     def is_filtered(self) -> bool:
         """Return whether the scope actively restricts synchronized paths.
@@ -377,8 +409,8 @@ class ResolvedSyncScope:
             value:
                 Structured value returned by this callable.
         """
-        return self.status is SyncScopeStatus.FILTERED and (
-            self.filters != () or self.excludes != ()
+        return self.status is SyncScopeStatus.FILTERED and bool(
+            self.filters or self.excludes
         )
 
     def includes(self, relative_path: str) -> bool:

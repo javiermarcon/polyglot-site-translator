@@ -11,6 +11,7 @@ This project must follow:
 The repository should also remain compatible with:
 
 - Ruff for linting and formatting
+- Pylint for repository-wide static validation
 - mypy for static type checking
 - pytest for tests
 
@@ -43,6 +44,9 @@ Interpretation for this repository:
 ## Typing
 
 - Use explicit type hints in public functions, methods, and module-level helpers.
+- Use `@staticmethod` for methods that do not consume instance or class state.
+- Use `@typing.override` for intentional implementations of inherited
+  instance-method contracts whose bodies need no instance state.
 - Prefer typed dataclasses or explicit structured models for:
   - site/project records
   - scan findings
@@ -52,6 +56,24 @@ Interpretation for this repository:
   - report summaries
 - Avoid untyped dictionaries when a stable structure exists.
 - Avoid `Any` unless there is a clear and justified boundary.
+
+## Imports And Initialization
+
+- Keep runtime imports at module top level unless delayed loading is required
+  to apply explicit runtime configuration first.
+- Do not execute module-level setup and resume imports afterward.
+- Apply environment defaults and similar runtime mutations inside an explicit
+  entrypoint factory before a documented lazy import.
+- Validate these rules with the source import-order regression test and
+  `ruff --preview --select PLR6301 .`.
+- Validate all analyzed code globally with
+  `pylint --generated-members=bind,setter src tests features/steps`;
+  `bind` and `setter` model runtime-provided Kivy widget event methods and do
+  not disable any Pylint diagnostic.
+- Pylint design checks remain enabled with repository-wide upper bounds in
+  `pyproject.toml`. Those bounds account for typed workflow DTOs and the
+  current orchestration surfaces; new code must not exceed them, and repeated
+  code remains a failing diagnostic rather than a tolerated exemption.
 
 ---
 
@@ -90,6 +112,125 @@ Interpretation for this repository:
 - Avoid broad fallback logic that masks the real error.
 
 ---
+
+## Operational Safety Rules
+
+Operational safety rules are mandatory for production code, scripts, tests,
+BDD steps, and agent-generated tooling.
+
+### Loop and Retry Safety
+
+Forbidden:
+
+- `while True` without an explicit bounded exit condition
+- infinite polling loops
+- retry loops without maximum retry limits
+- recursive retry flows without explicit depth or termination guarantees
+- loops that depend on external state without timeout protection
+- busy-wait loops
+- background loops without graceful shutdown or cancellation handling
+
+Required:
+
+- retry flows must define a maximum retry count
+- polling flows must define timeout, backoff, and cancellation behavior
+- long-running loops must provide progress visibility or observable state
+- recursive workflows must define maximum depth or termination guarantees
+- intentionally long-lived loops must be isolated, documented, cancellable, and
+  tested
+
+### Resource Consumption Safety
+
+Forbidden:
+
+- loading unbounded datasets fully into memory
+- recursive filesystem traversal without limits or filtering
+- unbounded remote pagination loops
+- reading entire large files when streaming is practical
+- rebuilding expensive summaries on every render/update cycle
+- repeated expensive IO inside loops when batching is possible
+
+Required:
+
+- prefer streaming and incremental processing
+- define chunk sizes for large workflows
+- batch expensive operations
+- document intentionally large materializations
+- keep expensive iteration visible in orchestration layers
+
+### Process Execution Safety
+
+Forbidden:
+
+- `shell=True`
+- interpolated shell commands
+- executing untrusted shell input
+- destructive shell commands without explicit confirmation gates
+- background process spawning without lifecycle management
+
+Required:
+
+- use argument arrays instead of shell strings
+- validate filesystem paths before execution
+- use explicit subprocess timeouts
+- capture and handle subprocess failures explicitly
+- log command intent without leaking secrets
+
+### Network Safety
+
+Required:
+
+- outbound network operations must define timeouts
+- retries must use bounded retry counts
+- exponential backoff is preferred for transient failures
+- remote pagination must define termination conditions
+- connection/session lifecycle must be explicit and testable
+
+Forbidden:
+
+- unbounded API retry loops
+- remote polling without timeout protection
+- silent retry storms
+- reconnecting per item when a reusable session is available
+- hiding remote/network failures behind generic fallbacks
+
+### Filesystem Safety
+
+Forbidden:
+
+- deleting paths without validation
+- path traversal from untrusted input
+- implicit overwriting of files
+- assuming POSIX-only semantics in cross-platform code
+- assuming filesystem case sensitivity unless explicitly documented
+
+Required:
+
+- prefer `pathlib.Path`
+- validate all external filesystem paths
+- ensure parent directories exist explicitly
+- use atomic writes when practical
+- preserve cross-platform compatibility
+- keep destructive file operations scoped and reviewable
+
+### Destructive Operation Safety
+
+Forbidden without explicit human confirmation:
+
+- recursive deletion operations
+- irreversible data transformations
+- mass filesystem rewrites
+- bucket-wide or remote-tree-wide deletion
+- automatic schema drops
+- destructive migrations
+- history rewrites or force-push workflows
+
+Required:
+
+- destructive workflows should support dry-run mode when feasible
+- destructive scripts must log affected targets before execution
+- irreversible operations must remain explicit and reviewable
+- bulk mutations must define explicit scope
 
 ## Logging
 

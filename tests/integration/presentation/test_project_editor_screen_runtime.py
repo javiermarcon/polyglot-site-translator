@@ -14,10 +14,12 @@ from polyglot_site_translator.app import create_kivy_app
 from polyglot_site_translator.infrastructure.settings import (
     build_default_settings_service,
 )
-from polyglot_site_translator.presentation.fakes import build_default_frontend_services
 from polyglot_site_translator.presentation.kivy.site_editor_form import (
     find_option_label,
     find_option_value,
+)
+from polyglot_site_translator.presentation.runtime_wiring import (
+    build_default_frontend_services,
 )
 from polyglot_site_translator.presentation.view_models import (
     SiteEditorViewModel,

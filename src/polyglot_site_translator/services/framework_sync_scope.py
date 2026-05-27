@@ -137,7 +137,7 @@ class FrameworkSyncScopeService:
             project_rule_overrides=project_rule_overrides,
         )
         if normalized_framework_type in {"", UNKNOWN_FRAMEWORK_TYPE}:
-            if resolved_shared_rules != ():
+            if resolved_shared_rules:
                 return _build_scope_from_rules(
                     framework_type=normalized_framework_type or UNKNOWN_FRAMEWORK_TYPE,
                     adapter_name=None,
@@ -164,7 +164,7 @@ class FrameworkSyncScopeService:
             )
         adapter = self._registry.find_adapter(normalized_framework_type)
         if adapter is None:
-            if resolved_shared_rules != ():
+            if resolved_shared_rules:
                 return _build_scope_from_rules(
                     framework_type=normalized_framework_type,
                     adapter_name=None,
@@ -182,17 +182,12 @@ class FrameworkSyncScopeService:
                         "global, framework, project or gitignore sync rules only."
                     ),
                 )
-            return ResolvedSyncScope(
+            return ResolvedSyncScope.adapter_unavailable(
                 framework_type=normalized_framework_type,
-                adapter_name=None,
-                status=SyncScopeStatus.ADAPTER_UNAVAILABLE,
-                filters=(),
-                excludes=(),
                 message=(
                     "No installed framework adapter can provide sync filters for "
                     f"'{normalized_framework_type}'."
                 ),
-                catalog_rules=(),
             )
         adapter_scope = self._load_adapter_scope(
             framework_type=normalized_framework_type,
@@ -372,7 +367,7 @@ def _build_scope_from_rules(  # noqa: PLR0913
         for rule in resolved_rules
         if rule.is_enabled and rule.behavior is SyncRuleBehavior.EXCLUDE
     )
-    if include_filters == () and exclude_filters == ():
+    if not include_filters and not exclude_filters:
         return ResolvedSyncScope(
             framework_type=framework_type,
             adapter_name=adapter_name,

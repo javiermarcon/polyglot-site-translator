@@ -492,15 +492,13 @@ class StubSyncProvider:
     uploaded_bytes: dict[str, bytes] = field(default_factory=dict)
     remote_directories_created: set[str] = field(default_factory=set)
 
+    @staticmethod
     def test_connection(
-        self,
         config: RemoteConnectionConfigInput,
     ) -> RemoteConnectionTestResult:
         """Verify connection.
 
         Args:
-            self:
-                Value supplied to this callable.
             config:
                 Value supplied to this callable.
 
@@ -1903,7 +1901,7 @@ def test_project_sync_service_emit_failure_ignores_success_results() -> None:
             success=True,
             project_id="site-1",
             connection_type="sftp",
-            local_path="/tmp/project-sync",
+            local_path="/workspace/project-sync",
             summary=SyncSummary(
                 files_discovered=0,
                 files_downloaded=0,
@@ -3001,12 +2999,11 @@ class _FailingWorkspace:
         None: This type does not declare class-level attributes.
     """
 
-    def ensure_directory(self, path: Path) -> int:
+    @staticmethod
+    def ensure_directory(path: Path) -> int:
         """Handle ensure directory.
 
         Args:
-            self:
-                Value supplied to this callable.
             path:
                 Value supplied to this callable.
 
@@ -3021,12 +3018,11 @@ class _FailingWorkspace:
         msg = "workspace unavailable"
         raise OSError(msg)
 
-    def write_file(self, target_path: Path, contents: bytes) -> None:
+    @staticmethod
+    def write_file(target_path: Path, contents: bytes) -> None:
         """Handle write file.
 
         Args:
-            self:
-                Value supplied to this callable.
             target_path:
                 Value supplied to this callable.
             contents:

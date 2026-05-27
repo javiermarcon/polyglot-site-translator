@@ -2,33 +2,32 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-import tempfile
-from typing import NoReturn, Protocol, TypeVar, cast
+from typing import NoReturn, Protocol, cast
 
-import behave as behave_module  # type: ignore[import-untyped]
-
+from features.steps.decorators import given, then, when
+from features.steps.resources import (
+    ManagedTemporaryDirectory,
+    ftp_site_editor,
+    local_only_site_editor,
+    managed_temporary_directory,
+    sqlite_frontend_shell,
+)
 from polyglot_site_translator.bootstrap import create_frontend_shell
 from polyglot_site_translator.infrastructure.settings import (
     build_default_settings_service,
 )
-from polyglot_site_translator.presentation.fakes import build_default_frontend_services
 from polyglot_site_translator.presentation.frontend_shell import FrontendShell
+from polyglot_site_translator.presentation.runtime_wiring import (
+    build_default_frontend_services,
+)
 from polyglot_site_translator.presentation.view_models import (
     SiteEditorViewModel,
     SyncRuleEditorItemViewModel,
+    with_sync_rule_enabled,
 )
 from tests.support.frontend_doubles import FailingSiteRegistryCatalogService
-
-StepFunction = TypeVar("StepFunction", bound=Callable[..., object])
-
-given = cast(
-    Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.given
-)
-when = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.when)
-then = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.then)
 
 
 def _raise_bdd_expectation_failure(location: str) -> NoReturn:
@@ -66,7 +65,7 @@ class BehaveSiteRegistryContext(Protocol):
     """
 
     shell: FrontendShell
-    settings_temp_dir: tempfile.TemporaryDirectory[str]
+    settings_temp_dir: ManagedTemporaryDirectory
     configured_database_directory: str
     created_site_id: str
 
@@ -98,12 +97,8 @@ def step_sqlite_site_registry_shell(context: object) -> None:
             Structured value returned by this callable.
     """
     typed_context = _context_with_shell(context)
-    typed_context.settings_temp_dir = tempfile.TemporaryDirectory()
-    settings_service = build_default_settings_service(
-        config_dir=Path(typed_context.settings_temp_dir.name)
-    )
-    typed_context.shell = create_frontend_shell(
-        build_default_frontend_services(settings_service=settings_service)
+    typed_context.settings_temp_dir, typed_context.shell = sqlite_frontend_shell(
+        context
     )
 
 
@@ -122,20 +117,10 @@ def step_registered_site(context: object) -> None:
     typed_context = _context_with_shell(context)
     typed_context.shell.open_project_editor_create()
     typed_context.shell.save_new_project(
-        SiteEditorViewModel(
-            site_id=None,
+        ftp_site_editor(
             name="Marketing Site",
             framework_type="wordpress",
             local_path="/workspace/marketing-site",
-            default_locale="en_US",
-            compile_mo=True,
-            connection_type="ftp",
-            remote_host="ftp.example.com",
-            remote_port="21",
-            remote_username="deploy",
-            remote_password="super-secret",
-            remote_path="/public_html",
-            is_active=True,
         )
     )
     if typed_context.shell.project_detail_state is None:
@@ -159,7 +144,7 @@ def step_invalid_database_settings(context: object) -> None:
             Structured value returned by this callable.
     """
     typed_context = _context_with_shell(context)
-    typed_context.settings_temp_dir = tempfile.TemporaryDirectory()
+    typed_context.settings_temp_dir = managed_temporary_directory(context)
     settings_service = build_default_settings_service(
         config_dir=Path(typed_context.settings_temp_dir.name)
     )
@@ -199,7 +184,7 @@ def step_failing_sqlite_service(context: object) -> None:
             Structured value returned by this callable.
     """
     typed_context = _context_with_shell(context)
-    typed_context.settings_temp_dir = tempfile.TemporaryDirectory()
+    typed_context.settings_temp_dir = managed_temporary_directory(context)
     settings_service = build_default_settings_service(
         config_dir=Path(typed_context.settings_temp_dir.name)
     )
@@ -241,20 +226,10 @@ def step_submit_new_site(context: object) -> None:
     """
     typed_context = _context_with_shell(context)
     typed_context.shell.save_new_project(
-        SiteEditorViewModel(
-            site_id=None,
+        ftp_site_editor(
             name="Marketing Site",
             framework_type="wordpress",
             local_path="/workspace/marketing-site",
-            default_locale="en_US",
-            compile_mo=True,
-            connection_type="ftp",
-            remote_host="ftp.example.com",
-            remote_port="21",
-            remote_username="deploy",
-            remote_password="super-secret",
-            remote_path="/public_html",
-            is_active=True,
         )
     )
     if typed_context.shell.project_detail_state is None:
@@ -278,20 +253,10 @@ def step_submit_new_site_with_adapter_sync_filters(context: object) -> None:
     """
     typed_context = _context_with_shell(context)
     typed_context.shell.save_new_project(
-        SiteEditorViewModel(
-            site_id=None,
+        ftp_site_editor(
             name="Filtered Site",
             framework_type="wordpress",
             local_path="/workspace/filtered-site",
-            default_locale="en_US",
-            compile_mo=True,
-            connection_type="ftp",
-            remote_host="ftp.example.com",
-            remote_port="21",
-            remote_username="deploy",
-            remote_password="super-secret",
-            remote_path="/public_html",
-            is_active=True,
             use_adapter_sync_filters=True,
         )
     )
@@ -316,20 +281,13 @@ def step_submit_new_site_with_spaced_default_locale_list(context: object) -> Non
     """
     typed_context = _context_with_shell(context)
     typed_context.shell.save_new_project(
-        SiteEditorViewModel(
-            site_id=None,
-            name="Marketing Site",
-            framework_type="wordpress",
-            local_path="/workspace/marketing-site",
+        replace(
+            ftp_site_editor(
+                name="Marketing Site",
+                framework_type="wordpress",
+                local_path="/workspace/marketing-site",
+            ),
             default_locale="es_ES, es_AR",
-            compile_mo=True,
-            connection_type="ftp",
-            remote_host="ftp.example.com",
-            remote_port="21",
-            remote_username="deploy",
-            remote_password="super-secret",
-            remote_path="/public_html",
-            is_active=True,
         )
     )
     if typed_context.shell.project_detail_state is None:
@@ -351,20 +309,13 @@ def step_submit_new_site_with_invalid_default_locale(context: object) -> None:
     """
     typed_context = _context_with_shell(context)
     typed_context.shell.save_new_project(
-        SiteEditorViewModel(
-            site_id=None,
-            name="Marketing Site",
-            framework_type="wordpress",
-            local_path="/workspace/marketing-site",
+        replace(
+            ftp_site_editor(
+                name="Marketing Site",
+                framework_type="wordpress",
+                local_path="/workspace/marketing-site",
+            ),
             default_locale="asad@",
-            compile_mo=True,
-            connection_type="ftp",
-            remote_host="ftp.example.com",
-            remote_port="21",
-            remote_username="deploy",
-            remote_password="super-secret",
-            remote_path="/public_html",
-            is_active=True,
         )
     )
 
@@ -385,20 +336,10 @@ def step_submit_django_site_with_custom_sync_rule_overrides(context: object) -> 
             Structured value returned by this callable.
     """
     typed_context = _context_with_shell(context)
-    draft = SiteEditorViewModel(
-        site_id=None,
+    draft = ftp_site_editor(
         name="Django Filtered Site",
         framework_type="django",
         local_path="/workspace/django-filtered-site",
-        default_locale="en_US",
-        compile_mo=True,
-        connection_type="ftp",
-        remote_host="ftp.example.com",
-        remote_port="21",
-        remote_username="deploy",
-        remote_password="super-secret",
-        remote_path="/public_html",
-        is_active=True,
         use_adapter_sync_filters=True,
     )
     typed_context.shell.preview_project_editor(draft)
@@ -408,17 +349,7 @@ def step_submit_django_site_with_custom_sync_rule_overrides(context: object) -> 
         *(
             item
             if item.relative_path != "__pycache__"
-            else SyncRuleEditorItemViewModel(
-                rule_key=item.rule_key,
-                target_rule_key=item.target_rule_key,
-                relative_path=item.relative_path,
-                filter_type=item.filter_type,
-                behavior=item.behavior,
-                description=item.description,
-                source=item.source,
-                is_enabled=False,
-                is_removable=item.is_removable,
-            )
+            else with_sync_rule_enabled(item, False)
             for item in typed_context.shell.project_editor_state.editor.sync_rule_items
         ),
         SyncRuleEditorItemViewModel(
@@ -586,20 +517,14 @@ def step_remove_remote_connection(context: object) -> None:
     typed_context = _context_with_shell(context)
     typed_context.shell.save_project_edits(
         typed_context.created_site_id,
-        SiteEditorViewModel(
+        replace(
+            local_only_site_editor(
+                name="Marketing Site",
+                framework_type="wordpress",
+                local_path="/workspace/marketing-site-v2",
+            ),
             site_id=typed_context.created_site_id,
-            name="Marketing Site",
-            framework_type="wordpress",
-            local_path="/workspace/marketing-site-v2",
-            default_locale="en_US",
             compile_mo=True,
-            connection_type="none",
-            remote_host="",
-            remote_port="",
-            remote_username="",
-            remote_password="",
-            remote_path="",
-            is_active=True,
         ),
     )
 
@@ -633,7 +558,7 @@ def step_attempt_duplicate_site_name(context: object) -> None:
             remote_password="super-secret",
             remote_path="/public_html-copy",
             is_active=True,
-        )
+        ),
     )
 
 
@@ -1073,21 +998,14 @@ def step_submit_new_site_with_compile_mo_disabled(context: object) -> None:
     """
     typed_context = _context_with_shell(context)
     typed_context.shell.save_new_project(
-        SiteEditorViewModel(
-            site_id=None,
-            name="No MO Site",
-            framework_type="wordpress",
-            local_path="/workspace/no-mo-site",
-            default_locale="en_US",
+        replace(
+            ftp_site_editor(
+                name="No MO Site",
+                framework_type="wordpress",
+                local_path="/workspace/no-mo-site",
+            ),
             compile_mo=False,
             use_external_translator=True,
-            connection_type="ftp",
-            remote_host="ftp.example.com",
-            remote_port="21",
-            remote_username="deploy",
-            remote_password="super-secret",
-            remote_path="/public_html",
-            is_active=True,
         )
     )
     if typed_context.shell.project_detail_state is None:
@@ -1111,21 +1029,13 @@ def step_submit_new_site_with_external_translator_disabled(context: object) -> N
     """
     typed_context = _context_with_shell(context)
     typed_context.shell.save_new_project(
-        SiteEditorViewModel(
-            site_id=None,
-            name="No External Translator Site",
-            framework_type="wordpress",
-            local_path="/workspace/no-external-translator-site",
-            default_locale="en_US",
-            compile_mo=True,
+        replace(
+            ftp_site_editor(
+                name="No External Translator Site",
+                framework_type="wordpress",
+                local_path="/workspace/no-external-translator-site",
+            ),
             use_external_translator=False,
-            connection_type="ftp",
-            remote_host="ftp.example.com",
-            remote_port="21",
-            remote_username="deploy",
-            remote_password="super-secret",
-            remote_path="/public_html",
-            is_active=True,
         )
     )
     if typed_context.shell.project_detail_state is None:
@@ -1147,22 +1057,14 @@ def step_submit_new_site_with_translation_cache_disabled(context: object) -> Non
     """
     typed_context = _context_with_shell(context)
     typed_context.shell.save_new_project(
-        SiteEditorViewModel(
-            site_id=None,
-            name="No Translation Cache Site",
-            framework_type="wordpress",
-            local_path="/workspace/no-translation-cache-site",
-            default_locale="en_US",
-            compile_mo=True,
+        replace(
+            ftp_site_editor(
+                name="No Translation Cache Site",
+                framework_type="wordpress",
+                local_path="/workspace/no-translation-cache-site",
+            ),
             use_external_translator=True,
             use_translation_cache=False,
-            connection_type="ftp",
-            remote_host="ftp.example.com",
-            remote_port="21",
-            remote_username="deploy",
-            remote_password="super-secret",
-            remote_path="/public_html",
-            is_active=True,
         )
     )
     if typed_context.shell.project_detail_state is None:
@@ -1187,25 +1089,17 @@ def step_submit_new_site_with_translation_preview_settings(context: object) -> N
     """
     typed_context = _context_with_shell(context)
     typed_context.shell.save_new_project(
-        SiteEditorViewModel(
-            site_id=None,
-            name="Preview Site",
-            framework_type="wordpress",
-            local_path="/workspace/preview-site",
-            default_locale="en_US",
-            compile_mo=True,
+        replace(
+            ftp_site_editor(
+                name="Preview Site",
+                framework_type="wordpress",
+                local_path="/workspace/preview-site",
+            ),
             use_external_translator=True,
             only_fuzzy=True,
             dry_run=True,
             stats_only=True,
             report_inconsistencies=True,
-            connection_type="ftp",
-            remote_host="ftp.example.com",
-            remote_port="21",
-            remote_username="deploy",
-            remote_password="super-secret",
-            remote_path="/public_html",
-            is_active=True,
         )
     )
     if typed_context.shell.project_detail_state is None:
@@ -1227,22 +1121,14 @@ def step_submit_new_site_with_only_fuzzy(context: object) -> None:
     """
     typed_context = _context_with_shell(context)
     typed_context.shell.save_new_project(
-        SiteEditorViewModel(
-            site_id=None,
-            name="Only Fuzzy Site",
-            framework_type="wordpress",
-            local_path="/workspace/only-fuzzy-site",
-            default_locale="en_US",
-            compile_mo=True,
+        replace(
+            ftp_site_editor(
+                name="Only Fuzzy Site",
+                framework_type="wordpress",
+                local_path="/workspace/only-fuzzy-site",
+            ),
             use_external_translator=True,
             only_fuzzy=True,
-            connection_type="ftp",
-            remote_host="ftp.example.com",
-            remote_port="21",
-            remote_username="deploy",
-            remote_password="super-secret",
-            remote_path="/public_html",
-            is_active=True,
         )
     )
     if typed_context.shell.project_detail_state is None:

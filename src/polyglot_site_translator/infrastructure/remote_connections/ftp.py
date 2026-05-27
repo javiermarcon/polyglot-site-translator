@@ -32,6 +32,15 @@ from polyglot_site_translator.infrastructure.remote_connections.base import (
     RemoteConnectionOperationError,
     RemoteConnectionTransportError,
     RemoteConnectionUploadError,
+    build_connection_test_result,
+    build_failed_connection_test_result,
+    normalize_common_transport_failure,
+    remote_directory_segments,
+    report_remote_connect,
+    report_remote_directory_creation,
+    report_remote_download,
+    report_remote_listing,
+    report_remote_upload,
 )
 
 _ConnectFunction = Callable[
@@ -39,6 +48,12 @@ _ConnectFunction = Callable[
     None,
 ]
 _FTP_CLOSE_ERRORS = (*all_errors, AttributeError, OSError)
+_FTP_AUTHENTICATION_PATTERNS = (
+    "530",
+    "login failed",
+    "authentication failed",
+    "not logged in",
+)
 
 
 class FTPRemoteConnectionProvider(BaseRemoteConnectionProvider):
@@ -80,18 +95,14 @@ class FTPRemoteConnectionProvider(BaseRemoteConnectionProvider):
                 error,
                 default_code="ftp_connection_failed",
             )
-            return _failure_result(
-                config,
-                _format_connection_test_error(
-                    config=config,
-                    transport_label="FTP",
-                    error=normalized_error,
-                ),
-                normalized_error.error_code,
-            )
+            return build_failed_connection_test_result(config, "FTP", normalized_error)
         finally:
             _close_ftp_client(client)
-        return _success_result(config, "Connected successfully using FTP.")
+        return build_connection_test_result(
+            config,
+            success=True,
+            message="Connected successfully using FTP.",
+        )
 
     def open_session(
         self, config: RemoteConnectionConfig
@@ -116,16 +127,13 @@ class FTPRemoteConnectionProvider(BaseRemoteConnectionProvider):
             transport_label="FTP",
         )
 
-    def _build_client(self) -> FTP:
-        """Build client.
-
-        Args:
-            self:
-                Value supplied to this callable.
+    @staticmethod
+    def _build_client() -> FTP:
+        """Create an unconnected standard-library FTP client.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            FTP:
+                Fresh client used for a connectivity test or a sync session.
         """
         return FTP()
 
@@ -169,18 +177,16 @@ class ExplicitFTPSRemoteConnectionProvider(BaseRemoteConnectionProvider):
                 error,
                 default_code="ftps_explicit_connection_failed",
             )
-            return _failure_result(
-                config,
-                _format_connection_test_error(
-                    config=config,
-                    transport_label="FTPS explicit",
-                    error=normalized_error,
-                ),
-                normalized_error.error_code,
+            return build_failed_connection_test_result(
+                config, "FTPS explicit", normalized_error
             )
         finally:
             _close_ftp_client(client)
-        return _success_result(config, "Connected successfully using explicit FTPS.")
+        return build_connection_test_result(
+            config,
+            success=True,
+            message="Connected successfully using explicit FTPS.",
+        )
 
     def open_session(
         self, config: RemoteConnectionConfig
@@ -205,16 +211,13 @@ class ExplicitFTPSRemoteConnectionProvider(BaseRemoteConnectionProvider):
             transport_label="FTPS",
         )
 
-    def _build_client(self) -> FTP_TLS:
-        """Build client.
-
-        Args:
-            self:
-                Value supplied to this callable.
+    @staticmethod
+    def _build_client() -> FTP_TLS:
+        """Create an unconnected explicit-TLS FTP client.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            FTP_TLS:
+                Fresh client used for a connectivity test or a sync session.
         """
         return FTP_TLS()
 
@@ -302,18 +305,16 @@ class ImplicitFTPSRemoteConnectionProvider(BaseRemoteConnectionProvider):
                 error,
                 default_code="ftps_implicit_connection_failed",
             )
-            return _failure_result(
-                config,
-                _format_connection_test_error(
-                    config=config,
-                    transport_label="FTPS implicit",
-                    error=normalized_error,
-                ),
-                normalized_error.error_code,
+            return build_failed_connection_test_result(
+                config, "FTPS implicit", normalized_error
             )
         finally:
             _close_ftp_client(client)
-        return _success_result(config, "Connected successfully using implicit FTPS.")
+        return build_connection_test_result(
+            config,
+            success=True,
+            message="Connected successfully using implicit FTPS.",
+        )
 
     def open_session(
         self, config: RemoteConnectionConfig
@@ -410,19 +411,11 @@ class _FtpRemoteConnectionSession(BaseRemoteConnectionSession):
                 Raised when this callable hits the corresponding error path.
         """
         try:
-            _emit_progress(
+            report_remote_connect(
                 progress_callback,
-                SyncProgressEvent(
-                    stage=SyncProgressStage.LISTING_REMOTE,
-                    message=(
-                        f"Connecting to {self._config.host}:{self._config.port} "
-                        "for remote sync."
-                    ),
-                    command_text=(
-                        f"{self._transport_label} CONNECT "
-                        f"{self._config.host}:{self._config.port}"
-                    ),
-                ),
+                self._transport_label,
+                self._config.host,
+                self._config.port,
             )
             self._connect_fn(self._client, self._config)
         except all_errors as error:
@@ -492,13 +485,8 @@ class _FtpRemoteConnectionSession(BaseRemoteConnectionSession):
         """
         chunks: list[bytes] = []
         try:
-            _emit_progress(
-                progress_callback,
-                SyncProgressEvent(
-                    stage=SyncProgressStage.DOWNLOADING_FILE,
-                    message=f"Downloading remote file {remote_path}.",
-                    command_text=f"{self._transport_label} RETR {remote_path}",
-                ),
+            report_remote_download(
+                progress_callback, self._transport_label, "RETR", remote_path
             )
             self._client.retrbinary(f"RETR {remote_path}", chunks.append)
         except all_errors as error:
@@ -528,28 +516,16 @@ class _FtpRemoteConnectionSession(BaseRemoteConnectionSession):
             _normalize_ftp_error:
                 Raised when this callable hits the corresponding error path.
         """
-        normalized_path = _normalize_remote_path(remote_path)
-        if normalized_path == "/":
-            return 0
         created_segments = 0
-        current_path = ""
-        for segment in [part for part in normalized_path.split("/") if part]:
-            current_path = (
-                f"{current_path}/{segment}" if current_path else f"/{segment}"
-            )
+        for current_path in remote_directory_segments(
+            _normalize_remote_path(remote_path)
+        ):
             try:
                 self._client.cwd(current_path)
             except all_errors:
                 try:
-                    _emit_progress(
-                        progress_callback,
-                        SyncProgressEvent(
-                            stage=SyncProgressStage.PREPARING_REMOTE,
-                            message=f"Creating remote directory {current_path}.",
-                            command_text=(
-                                f"{self._transport_label} MKDIR {current_path}"
-                            ),
-                        ),
+                    report_remote_directory_creation(
+                        progress_callback, self._transport_label, current_path
                     )
                     self._client.mkd(current_path)
                     created_segments += 1
@@ -588,13 +564,8 @@ class _FtpRemoteConnectionSession(BaseRemoteConnectionSession):
                 Raised when this callable hits the corresponding error path.
         """
         try:
-            _emit_progress(
-                progress_callback,
-                SyncProgressEvent(
-                    stage=SyncProgressStage.UPLOADING_FILE,
-                    message=f"Uploading local file into {remote_path}.",
-                    command_text=f"{self._transport_label} STOR {remote_path}",
-                ),
+            report_remote_upload(
+                progress_callback, self._transport_label, "STOR", remote_path
             )
             self._client.storbinary(f"STOR {remote_path}", BytesIO(contents))
         except all_errors as error:
@@ -733,14 +704,7 @@ def _walk_ftp_directory(
         RemoteConnectionListingError:
             Raised when this callable hits the corresponding error path.
     """
-    _emit_progress(
-        progress_callback,
-        SyncProgressEvent(
-            stage=SyncProgressStage.LISTING_REMOTE,
-            message=f"Listing remote directory {current_remote_path}.",
-            command_text=f"FTP MLSD {current_remote_path}",
-        ),
-    )
+    report_remote_listing(progress_callback, "FTP", "MLSD", current_remote_path)
     for name, facts in client.mlsd(current_remote_path):
         if name in {".", ".."}:
             continue
@@ -855,7 +819,7 @@ def _normalize_ftp_error(
     *,
     default_code: str,
 ) -> RemoteConnectionOperationError:
-    """Normalize ftp error.
+    """Translate an FTP-family failure into a stable provider error.
 
     Args:
         error:
@@ -867,29 +831,13 @@ def _normalize_ftp_error(
         value:
             Structured value returned by this callable.
     """
-    error_message = str(error).strip() or default_code.replace("_", " ")
+    error_message, error_code = normalize_common_transport_failure(
+        error,
+        default_code=default_code,
+        authentication_patterns=_FTP_AUTHENTICATION_PATTERNS,
+    )
     normalized_message = error_message.lower()
-    error_code = default_code
-    if _matches_any(
-        normalized_message,
-        [
-            "temporary failure in name resolution",
-            "name or service not known",
-            "nodename nor servname provided",
-            "getaddrinfo failed",
-        ],
-    ):
-        error_code = "dns_resolution_failed"
-    elif _matches_any(normalized_message, ["timed out", "timeout"]):
-        error_code = "connection_timeout"
-    elif _matches_any(normalized_message, ["connection refused", "actively refused"]):
-        error_code = "connection_refused"
-    elif _matches_any(
-        normalized_message,
-        ["530", "login failed", "authentication failed", "not logged in"],
-    ):
-        error_code = "authentication_failed"
-    elif _matches_any(
+    if error_code == default_code and _matches_any(
         normalized_message,
         [
             "cwd failed",
@@ -901,12 +849,12 @@ def _normalize_ftp_error(
         ],
     ):
         error_code = "remote_path_not_found"
-    elif _matches_any(
+    elif error_code == default_code and _matches_any(
         normalized_message,
         ["ssl", "tls", "certificate", "handshake", "prot_p", "auth failed"],
     ):
         error_code = "tls_handshake_failed"
-    elif "permission denied" in normalized_message:
+    elif error_code == default_code and "permission denied" in normalized_message:
         error_code = "remote_permission_denied"
     error_type = _ftp_error_type_for(error_code=error_code, default_code=default_code)
     return error_type(
@@ -965,88 +913,6 @@ def _matches_any(message: str, patterns: list[str]) -> bool:
             Structured value returned by this callable.
     """
     return any(pattern in message for pattern in patterns)
-
-
-def _success_result(
-    config: RemoteConnectionConfigInput,
-    message: str,
-) -> RemoteConnectionTestResult:
-    """Handle success result.
-
-    Args:
-        config:
-            Value supplied to this callable.
-        message:
-            Value supplied to this callable.
-
-    Returns:
-        value:
-            Structured value returned by this callable.
-    """
-    return RemoteConnectionTestResult(
-        success=True,
-        connection_type=config.connection_type,
-        host=config.host,
-        port=config.port,
-        message=message,
-        error_code=None,
-    )
-
-
-def _failure_result(
-    config: RemoteConnectionConfigInput,
-    message: str,
-    error_code: str,
-) -> RemoteConnectionTestResult:
-    """Handle failure result.
-
-    Args:
-        config:
-            Value supplied to this callable.
-        message:
-            Value supplied to this callable.
-        error_code:
-            Value supplied to this callable.
-
-    Returns:
-        value:
-            Structured value returned by this callable.
-    """
-    return RemoteConnectionTestResult(
-        success=False,
-        connection_type=config.connection_type,
-        host=config.host,
-        port=config.port,
-        message=message,
-        error_code=error_code,
-    )
-
-
-def _format_connection_test_error(
-    *,
-    config: RemoteConnectionConfigInput,
-    transport_label: str,
-    error: RemoteConnectionOperationError,
-) -> str:
-    """Format connection test error.
-
-    Args:
-        config:
-            Value supplied to this callable.
-        transport_label:
-            Value supplied to this callable.
-        error:
-            Value supplied to this callable.
-
-    Returns:
-        value:
-            Structured value returned by this callable.
-    """
-    return (
-        f"{transport_label} connection test failed for {config.connection_type} "
-        f"{config.host}:{config.port} at remote path '{config.remote_path}'. "
-        f"Cause ({error.error_code}): {error}"
-    )
 
 
 def _emit_progress(

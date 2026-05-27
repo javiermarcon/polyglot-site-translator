@@ -21,16 +21,16 @@ def test_resolve_sqlite_database_location_joins_directory_and_filename() -> None
             Structured value returned by this callable.
     """
     settings = AppSettingsViewModel(
-        database_directory="/var/tmp/polyglot",
+        database_directory="/var/data/polyglot",
         database_filename="registry.sqlite3",
     )
 
     location = resolve_sqlite_database_location(settings)
 
     assert location == SQLiteDatabaseLocation(
-        directory=Path("/var/tmp/polyglot"),
+        directory=Path("/var/data/polyglot"),
         filename="registry.sqlite3",
-        database_path=Path("/var/tmp/polyglot/registry.sqlite3"),
+        database_path=Path("/var/data/polyglot/registry.sqlite3"),
     )
 
 
@@ -42,23 +42,23 @@ def test_resolve_sqlite_database_location_adds_sqlite_extension_when_missing() -
             Structured value returned by this callable.
     """
     settings = AppSettingsViewModel(
-        database_directory="/var/tmp/polyglot",
+        database_directory="/var/data/polyglot",
         database_filename="registry",
     )
 
     location = resolve_sqlite_database_location(settings)
 
     assert location.filename == "registry.sqlite3"
-    assert location.database_path == Path("/var/tmp/polyglot/registry.sqlite3")
+    assert location.database_path == Path("/var/data/polyglot/registry.sqlite3")
 
 
 @pytest.mark.parametrize(
     ("directory", "filename", "expected_message"),
     [
         ("", "registry.sqlite3", r"Database directory must not be empty\."),
-        ("/var/tmp/polyglot", "", r"Database filename must not be empty\."),
+        ("/var/data/polyglot", "", r"Database filename must not be empty\."),
         (
-            "/var/tmp/polyglot",
+            "/var/data/polyglot",
             "../registry.sqlite3",
             r"Database filename must not contain path separators\.",
         ),

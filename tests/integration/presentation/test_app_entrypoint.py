@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import importlib
+import os
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 
+import polyglot_site_translator.app as app_module
 from polyglot_site_translator.app import create_kivy_app
 from polyglot_site_translator.bootstrap import create_frontend_shell
 from polyglot_site_translator.infrastructure.settings import TomlSettingsService
@@ -21,6 +24,30 @@ from tests.support.frontend_doubles import (
     build_seeded_services,
     build_seeded_services_with_settings,
 )
+
+
+def test_app_import_has_no_runtime_environment_side_effect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify runtime defaults are applied by construction, not import.
+
+    Args:
+        monkeypatch:
+            Fixture used to isolate process environment state.
+
+    Returns:
+        None:
+            The assertions protect entrypoint initialization ordering.
+    """
+    monkeypatch.delenv("KIVY_NO_FILELOG", raising=False)
+
+    importlib.reload(app_module)
+
+    assert "KIVY_NO_FILELOG" not in os.environ
+
+    app_module.create_kivy_app(services=build_seeded_services())
+
+    assert os.environ["KIVY_NO_FILELOG"] == "1"
 
 
 def test_create_kivy_app_builds_root_with_expected_screens() -> None:
@@ -92,8 +119,8 @@ def test_create_kivy_app_uses_toml_settings_service_by_default(
 
     app = cast(Any, create_kivy_app())
 
-    assert isinstance(app._shell.services.settings, TomlSettingsService)
-    assert app._shell.services.settings.settings_path == tmp_path / "settings.toml"
+    assert isinstance(app.shell.services.settings, TomlSettingsService)
+    assert app.shell.services.settings.settings_path == tmp_path / "settings.toml"
 
 
 def test_create_kivy_app_uses_real_site_registry_services_by_default(
@@ -118,7 +145,7 @@ def test_create_kivy_app_uses_real_site_registry_services_by_default(
     )
 
     app = cast(Any, create_kivy_app())
-    shell = app._shell
+    shell = app.shell
 
     shell.open_projects()
     assert shell.projects_state.projects == []

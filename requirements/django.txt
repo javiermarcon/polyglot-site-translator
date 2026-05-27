@@ -1,0 +1,2 @@
+-r base.txt
+django>=5.0

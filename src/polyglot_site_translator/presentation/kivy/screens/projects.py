@@ -49,7 +49,7 @@ class ProjectsScreen(BaseShellScreen):
             screen_name="projects",
             title="Projects",
             subtitle="Browse the managed sites and applications registry.",
-            shell=shell,
+            frontend_shell=shell,
             manager_ref=manager_ref,
         )
         self._list_label = WrappedLabel()

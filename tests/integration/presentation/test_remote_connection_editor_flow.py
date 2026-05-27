@@ -26,7 +26,9 @@ from polyglot_site_translator.infrastructure.remote_connections.registry import 
 from polyglot_site_translator.infrastructure.settings import (
     build_default_settings_service,
 )
-from polyglot_site_translator.presentation.fakes import build_default_frontend_services
+from polyglot_site_translator.presentation.runtime_wiring import (
+    build_default_frontend_services,
+)
 from polyglot_site_translator.services.remote_connections import RemoteConnectionService
 
 
@@ -47,15 +49,13 @@ class SuccessfulSFTPProvider:
         )
     )
 
+    @staticmethod
     def test_connection(
-        self,
         config: RemoteConnectionConfigInput,
     ) -> RemoteConnectionTestResult:
         """Verify connection.
 
         Args:
-            self:
-                Value supplied to this callable.
             config:
                 Value supplied to this callable.
 
@@ -72,8 +72,8 @@ class SuccessfulSFTPProvider:
             error_code=None,
         )
 
+    @staticmethod
     def list_remote_files(
-        self,
         config: RemoteConnectionConfig,
         progress_callback: Callable[[SyncProgressEvent], None] | None = None,
         *,
@@ -82,8 +82,6 @@ class SuccessfulSFTPProvider:
         """Handle list remote files.
 
         Args:
-            self:
-                Value supplied to this callable.
             config:
                 Value supplied to this callable.
             progress_callback:
@@ -135,8 +133,8 @@ class SuccessfulSFTPProvider:
         msg = f"open_session not used in this test for {config.connection_type}"
         raise AssertionError(msg)
 
+    @staticmethod
     def download_file(
-        self,
         config: RemoteConnectionConfig,
         remote_path: str,
         progress_callback: Callable[[SyncProgressEvent], None] | None = None,
@@ -144,8 +142,6 @@ class SuccessfulSFTPProvider:
         """Handle download file.
 
         Args:
-            self:
-                Value supplied to this callable.
             config:
                 Value supplied to this callable.
             remote_path:

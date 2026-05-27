@@ -7,6 +7,25 @@ Update it whenever execution paths or module wiring changes.
 
 ---
 
+## Operational workflow entrypoint rules
+
+Runtime entrypoints that start long-running work must:
+
+- expose observable progress
+- surface partial failures
+- avoid silent retries
+- preserve deterministic state transitions
+- avoid hidden global mutable state
+- define cancellation or timeout behavior when practical
+
+Service entrypoints that perform sync, scan, translation, upload, download,
+report generation, or persistence-heavy work must own the operational boundary
+for that workflow.
+
+Presentation entrypoints may trigger workflows, but must not hide loops,
+network retries, filesystem traversal, or destructive actions inside rendering
+callbacks.
+
 ## Main runtime entrypoints
 
 ### Graphical application entrypoint
@@ -40,9 +59,18 @@ Current entrypoints:
 
 Default runtime wiring:
 
+- `polyglot_site_translator.presentation.runtime_wiring:build_default_frontend_services`
+  composes the default TOML + SQLite-backed `FrontendServices` bundle for the
+  graphical entrypoint.
 - `polyglot_site_translator.app:create_kivy_app` must boot the graphical app with the real TOML settings service and SQLite-backed site registry services unless a test/development bundle is injected explicitly.
-- `polyglot_site_translator.app:create_kivy_app` must also set the safe Kivy file-log default before importing Kivy-heavy runtime modules.
+- `polyglot_site_translator.app:create_kivy_app` must set the safe Kivy
+  file-log default during factory execution, before lazily importing
+  Kivy-heavy runtime modules. Importing the entrypoint module must not mutate
+  process configuration.
 - `PolyglotSiteTranslatorApp` owns the installation of global exception routing for uncaught main-thread exceptions, worker-thread exceptions, and Kivy callback failures.
+- `PolyglotSiteTranslatorApp.shell` exposes the wired `FrontendShell` for integration tests and BDD steps without reaching into protected attributes.
+- Workflow summary screens expose `summary_text` for sync, audit, and PO processing observation.
+- `ProjectDetailScreen.trigger_start_sync` and `trigger_start_sync_to_remote` expose operator actions for tests without calling protected handlers directly.
 
 ---
 
@@ -78,7 +106,12 @@ Current frontend-facing service entrypoints:
 - `ProjectWorkflowService.start_po_processing`
 - `polyglot_site_translator.services.po_processing.POProcessingService.process_site`
   Returns the typed PO workflow result, including legacy-equivalent processing metrics mirrored from `ProcessStats`.
+- `polyglot_site_translator.infrastructure.po_compilation.FrameworkMOCompilationStrategyResolver.resolve`
+- `polyglot_site_translator.infrastructure.po_compilation.DjangoCompileMessagesStrategy.compile_mo_files`
 - `polyglot_site_translator.infrastructure.po_files.PolibPOCatalogRepository.discover_po_files`
+  Recursively discovers PO catalogs and normalizes suffix-based,
+  `LC_MESSAGES`, WordPress text-domain, and locale-only layout variants into
+  typed PO files.
 - `polyglot_site_translator.infrastructure.po_files.PolibPOCatalogRepository.save_po_files`
 - `polyglot_site_translator.infrastructure.po_files.PolibPOCatalogRepository.compile_mo_file`
 - `polyglot_site_translator.infrastructure.po_translation_cache_shelve.build_shelve_translation_cache`
@@ -210,6 +243,14 @@ Current project-detail enrichment entrypoints:
 
 - `polyglot_site_translator.services.site_registry.SiteRegistryService.detect_framework`
 - `polyglot_site_translator.services.framework_detection.FrameworkDetectionService.detect_project`
+
+Current static validation entrypoints:
+
+- `python -m ruff check .`
+- `python -m ruff check --preview --select PLR6301 .`
+- `python -m pylint --generated-members=bind,setter src tests features/steps`
+- `python -m mypy .`
+- `python tests/run_docstring_audit.py`
 - `polyglot_site_translator.presentation.site_registry_services.SiteRegistryPresentationCatalogService.get_project_detail`
 - `polyglot_site_translator.presentation.site_registry_services.SiteRegistryPresentationManagementService.create_project`
 - `polyglot_site_translator.presentation.site_registry_services.SiteRegistryPresentationManagementService.update_project`
@@ -309,6 +350,8 @@ Important test-covered entrypoints should include:
 
 Current frontend test-covered entrypoints:
 
+- `polyglot_site_translator.app:create_kivy_app` import-time and
+  initialization-time runtime configuration behavior
 - `FrontendShell.open_dashboard`
 - `FrontendShell.open_projects`
 - `FrontendShell.select_project`

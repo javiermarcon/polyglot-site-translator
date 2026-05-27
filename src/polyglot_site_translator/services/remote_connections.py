@@ -15,6 +15,7 @@ from polyglot_site_translator.domain.remote_connections.models import (
 from polyglot_site_translator.domain.site_registry.errors import (
     SiteRegistryValidationError,
 )
+from polyglot_site_translator.domain.site_registry.validation import require_text
 from polyglot_site_translator.infrastructure.remote_connections.registry import (
     RemoteConnectionRegistry,
 )
@@ -76,19 +77,17 @@ class RemoteConnectionService:
         """
         if config is None:
             return None
-        connection_type = _require_text(
-            config.connection_type, "Remote connection type"
-        )
+        connection_type = require_text(config.connection_type, "Remote connection type")
         if connection_type == NO_REMOTE_CONNECTION_VALUE:
             return None
         self._require_supported_type(connection_type)
         return RemoteConnectionConfigInput(
             connection_type=connection_type,
-            host=_require_text(config.host, "Remote host"),
+            host=require_text(config.host, "Remote host"),
             port=_require_port(config.port),
-            username=_require_text(config.username, "Remote username"),
-            password=_require_text(config.password, "Remote password"),
-            remote_path=_require_text(config.remote_path, "Remote path"),
+            username=require_text(config.username, "Remote username"),
+            password=require_text(config.password, "Remote password"),
+            remote_path=require_text(config.remote_path, "Remote path"),
             flags=config.flags,
         )
 
@@ -161,30 +160,6 @@ class RemoteConnectionService:
             return self._registry.get_provider(connection_type)
         except LookupError as error:
             raise SiteRegistryValidationError(str(error)) from error
-
-
-def _require_text(value: str, label: str) -> str:
-    """Validate and return text.
-
-    Args:
-        value:
-            Value supplied to this callable.
-        label:
-            Value supplied to this callable.
-
-    Returns:
-        value:
-            Structured value returned by this callable.
-
-    Raises:
-        SiteRegistryValidationError:
-            Raised when this callable hits the corresponding error path.
-    """
-    normalized_value = value.strip()
-    if normalized_value:
-        return normalized_value
-    msg = f"{label} must not be empty."
-    raise SiteRegistryValidationError(msg)
 
 
 def _require_port(port: int) -> int:

@@ -15,7 +15,10 @@ from polyglot_site_translator.domain.remote_connections.models import (
 from polyglot_site_translator.domain.site_registry.locales import (
     normalize_default_locale,
 )
-from polyglot_site_translator.domain.sync.models import SyncProgressEvent
+from polyglot_site_translator.domain.sync.models import (
+    SyncProgressEvent,
+    SyncProgressStage,
+)
 from polyglot_site_translator.infrastructure.remote_connections.registry import (
     RemoteConnectionRegistry,
 )
@@ -46,6 +49,8 @@ from polyglot_site_translator.presentation.view_models import (
     build_settings_state,
     build_sync_rule_behavior_options,
     build_sync_rule_filter_type_options,
+    no_remote_editor_values,
+    translation_option_values,
 )
 from polyglot_site_translator.services.remote_connections import RemoteConnectionService
 
@@ -133,13 +138,7 @@ def _build_project_detail_from_editor(
             "translation workflows."
         ),
         actions=_default_actions(),
-        compile_mo=editor.compile_mo,
-        use_external_translator=editor.use_external_translator,
-        use_translation_cache=editor.use_translation_cache,
-        only_fuzzy=editor.only_fuzzy,
-        dry_run=editor.dry_run,
-        stats_only=editor.stats_only,
-        report_inconsistencies=editor.report_inconsistencies,
+        **translation_option_values(editor.translation_options),
     )
 
 
@@ -215,12 +214,9 @@ class FailingSiteRegistryCatalogService:
         None: This type does not declare class-level attributes.
     """
 
-    def list_projects(self) -> list[ProjectSummaryViewModel]:
+    @staticmethod
+    def list_projects() -> list[ProjectSummaryViewModel]:
         """Handle list projects.
-
-        Args:
-            self:
-                Value supplied to this callable.
 
         Returns:
             value:
@@ -233,12 +229,11 @@ class FailingSiteRegistryCatalogService:
         msg = "SQLite site registry is temporarily unavailable."
         raise ControlledServiceError(msg)
 
-    def get_project_detail(self, project_id: str) -> ProjectDetailViewModel:
+    @staticmethod
+    def get_project_detail(project_id: str) -> ProjectDetailViewModel:
         """Handle get project detail.
 
         Args:
-            self:
-                Value supplied to this callable.
             project_id:
                 Value supplied to this callable.
 
@@ -297,6 +292,15 @@ class StubProjectWorkflowService:
         if self.fail_sync and project_id == "wp-site":
             msg = "Sync preview is unavailable for this project."
             raise ControlledServiceError(msg)
+        if progress_callback is not None:
+            progress_callback(
+                SyncProgressEvent(
+                    stage=SyncProgressStage.COMPLETED,
+                    message="Synchronized 12 files into the local workspace preview.",
+                    files_downloaded=12,
+                    total_files=12,
+                )
+            )
         return SyncStatusViewModel(
             status="completed",
             files_synced=12,
@@ -321,6 +325,15 @@ class StubProjectWorkflowService:
             value:
                 Structured value returned by this callable.
         """
+        if progress_callback is not None:
+            progress_callback(
+                SyncProgressEvent(
+                    stage=SyncProgressStage.COMPLETED,
+                    message=f"Uploaded 7 files for {project_id}.",
+                    files_uploaded=7,
+                    total_files=7,
+                )
+            )
         return SyncStatusViewModel(
             status="completed",
             files_synced=7,
@@ -401,6 +414,20 @@ class StubProjectWorkflowService:
         if self.fail_po_processing and project_id == "wp-site":
             msg = "Translation workflow is unavailable for this project."
             raise ControlledServiceError(msg)
+        if progress_callback is not None:
+            locale_summary = "defaults" if request is None else request.locales
+            progress_callback(
+                POProcessingProgress(
+                    processed_families=4,
+                    completed_entries=0,
+                    total_entries=0,
+                    files_discovered=4,
+                    entries_synchronized=0,
+                    entries_translated=0,
+                    entries_failed=0,
+                    message=f"Translated locale selection: {locale_summary}.",
+                )
+            )
         return POProcessingSummaryViewModel(
             status="completed",
             processed_families=4,
@@ -523,12 +550,9 @@ class InMemoryProjectRegistryManagementService:
 
     catalog: InMemoryProjectCatalogService
 
-    def build_create_project_editor(self) -> ProjectEditorStateViewModel:
+    @staticmethod
+    def build_create_project_editor() -> ProjectEditorStateViewModel:
         """Handle build create project editor.
-
-        Args:
-            self:
-                Value supplied to this callable.
 
         Returns:
             value:
@@ -575,20 +599,9 @@ class InMemoryProjectRegistryManagementService:
                 framework_type=detail.project.framework.lower(),
                 local_path=detail.project.local_path,
                 default_locale=detail.default_locale,
-                connection_type=NO_REMOTE_CONNECTION_VALUE,
-                remote_host="",
-                remote_port="",
-                remote_username="",
-                remote_password="",
-                remote_path="",
+                **no_remote_editor_values(),
+                **translation_option_values(detail.translation_options),
                 is_active=True,
-                compile_mo=detail.compile_mo,
-                use_external_translator=detail.use_external_translator,
-                use_translation_cache=detail.use_translation_cache,
-                only_fuzzy=detail.only_fuzzy,
-                dry_run=detail.dry_run,
-                stats_only=detail.stats_only,
-                report_inconsistencies=detail.report_inconsistencies,
             ),
             framework_options=build_framework_type_options_from_descriptors(
                 FrameworkAdapterRegistry.discover_installed().list_framework_descriptors()
@@ -664,15 +677,13 @@ class InMemoryProjectRegistryManagementService:
         self.catalog.projects = updated_projects
         return _build_project_detail_from_editor(updated_project, editor)
 
+    @staticmethod
     def test_remote_connection(
-        self,
         editor: SiteEditorViewModel,
     ) -> RemoteConnectionTestResultViewModel:
         """Verify remote connection.
 
         Args:
-            self:
-                Value supplied to this callable.
             editor:
                 Value supplied to this callable.
 

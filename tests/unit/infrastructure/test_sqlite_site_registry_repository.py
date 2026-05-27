@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import sqlite3
+from typing import override
 
 import pytest
 
@@ -934,6 +935,7 @@ def test_configured_sqlite_repository_resolves_settings_and_wraps_load_failures(
             None: This type does not declare class-level attributes.
         """
 
+        @override
         def load_settings(self) -> SettingsStateViewModel:
             """Handle load settings.
 

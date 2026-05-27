@@ -5,12 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-import tempfile
 import time
-from typing import Any, NoReturn, Protocol, TypeVar, cast
+from typing import Any, NoReturn, Protocol, cast, override
 
-import behave as behave_module  # type: ignore[import-untyped]
-
+from features.steps.decorators import given, then, when
+from features.steps.resources import (
+    ManagedTemporaryDirectory,
+    managed_temporary_directory,
+)
 from polyglot_site_translator.adapters.framework_registry import (
     FrameworkAdapterRegistry,
 )
@@ -28,6 +30,7 @@ from polyglot_site_translator.domain.sync.models import (
     SyncProgressStage,
 )
 from polyglot_site_translator.infrastructure.remote_connections.base import (
+    BaseRemoteConnectionProvider,
     RemoteConnectionOperationError,
 )
 from polyglot_site_translator.infrastructure.remote_connections.registry import (
@@ -36,26 +39,20 @@ from polyglot_site_translator.infrastructure.remote_connections.registry import 
 from polyglot_site_translator.infrastructure.settings import (
     build_default_settings_service,
 )
-from polyglot_site_translator.presentation.fakes import build_default_frontend_services
 from polyglot_site_translator.presentation.frontend_shell import FrontendShell
 from polyglot_site_translator.presentation.kivy.screens.project_detail import (
     ProjectDetailScreen,
 )
 from polyglot_site_translator.presentation.kivy.screens.sync import SyncScreen
+from polyglot_site_translator.presentation.runtime_wiring import (
+    build_default_frontend_services,
+)
 from polyglot_site_translator.presentation.view_models import SiteEditorViewModel
 from polyglot_site_translator.services.framework_sync_scope import (
     FrameworkSyncScopeService,
 )
 from polyglot_site_translator.services.project_sync import ProjectSyncService
 from polyglot_site_translator.services.remote_connections import RemoteConnectionService
-
-StepFunction = TypeVar("StepFunction", bound=Callable[..., object])
-
-given = cast(
-    Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.given
-)
-when = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.when)
-then = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.then)
 
 
 def _raise_bdd_expectation_failure(location: str) -> NoReturn:
@@ -302,7 +299,7 @@ class ScenarioSyncSession:
 
 
 @dataclass
-class ScenarioSyncProvider:
+class ScenarioSyncProvider(BaseRemoteConnectionProvider):
     """BDD helper for ScenarioSyncProvider.
 
     Attributes:
@@ -341,6 +338,7 @@ class ScenarioSyncProvider:
     upload_failing_hosts: dict[str, str] = field(default_factory=dict)
     created_remote_directories: list[str] = field(default_factory=list)
 
+    @override
     def test_connection(
         self,
         config: RemoteConnectionConfigInput,
@@ -349,7 +347,7 @@ class ScenarioSyncProvider:
 
         Args:
             self:
-                Value supplied to this callable.
+                Scenario provider implementing the reusable provider contract.
             config:
                 Value supplied to this callable.
 
@@ -366,6 +364,7 @@ class ScenarioSyncProvider:
             error_code=None,
         )
 
+    @override
     def open_session(self, config: RemoteConnectionConfig) -> ScenarioSyncSession:
         """Handle open session.
 
@@ -485,65 +484,6 @@ class ScenarioSyncProvider:
             )
         return self.file_contents_by_path[remote_path]
 
-    def ensure_remote_directory(
-        self,
-        config: RemoteConnectionConfig,
-        remote_path: str,
-        progress_callback: Callable[[SyncProgressEvent], None] | None = None,
-    ) -> int:
-        """Handle ensure remote directory.
-
-        Args:
-            self:
-                Value supplied to this callable.
-            config:
-                Value supplied to this callable.
-            remote_path:
-                Value supplied to this callable.
-            progress_callback:
-                Value supplied to this callable.
-
-        Returns:
-            value:
-                Structured value returned by this callable.
-        """
-        session = self.open_session(config)
-        try:
-            return session.ensure_remote_directory(remote_path, progress_callback)
-        finally:
-            session.close(progress_callback)
-
-    def upload_file(
-        self,
-        config: RemoteConnectionConfig,
-        remote_path: str,
-        contents: bytes,
-        progress_callback: Callable[[SyncProgressEvent], None] | None = None,
-    ) -> None:
-        """Handle upload file.
-
-        Args:
-            self:
-                Value supplied to this callable.
-            config:
-                Value supplied to this callable.
-            remote_path:
-                Value supplied to this callable.
-            contents:
-                Value supplied to this callable.
-            progress_callback:
-                Value supplied to this callable.
-
-        Returns:
-            value:
-                Structured value returned by this callable.
-        """
-        session = self.open_session(config)
-        try:
-            session.upload_file(remote_path, contents, progress_callback)
-        finally:
-            session.close(progress_callback)
-
 
 class BehaveSyncContext(Protocol):
     """BDD helper for BehaveSyncContext.
@@ -568,7 +508,7 @@ class BehaveSyncContext(Protocol):
     shell: FrontendShell
     sync_provider: ScenarioSyncProvider
     sync_root: Any
-    settings_temp_dir: tempfile.TemporaryDirectory[str]
+    settings_temp_dir: ManagedTemporaryDirectory
     project_ids: dict[str, str]
     sync_screen: SyncScreen
     detail_screen: ProjectDetailScreen
@@ -609,12 +549,13 @@ class _FailingFrameworkSyncScopeService:
     """
 
     @staticmethod
-    def resolve_for_site(site: Any) -> Any:
+    def resolve_for_site(_site: Any) -> Any:
         """Handle resolve for site.
 
         Args:
-            site:
-                Value supplied to this callable.
+            _site:
+                Accepted for the service contract; this scenario always
+                fails before using project details.
 
         Returns:
             value:
@@ -655,7 +596,7 @@ def step_real_sync_shell(context: object) -> None:
             Structured value returned by this callable.
     """
     typed_context = _context(context)
-    typed_context.settings_temp_dir = tempfile.TemporaryDirectory()
+    typed_context.settings_temp_dir = managed_temporary_directory(context)
     typed_context.sync_provider = ScenarioSyncProvider()
     typed_context.project_ids = {}
     settings_service = build_default_settings_service(
@@ -678,7 +619,7 @@ def step_real_sync_shell(context: object) -> None:
         )
     )
     typed_context.sync_root = app.build()
-    typed_context.shell = app._shell
+    typed_context.shell = app.shell
     typed_context.sync_screen = cast(
         SyncScreen, typed_context.sync_root.get_screen("sync")
     )
@@ -704,7 +645,7 @@ def step_real_sync_shell_with_failing_scope_resolution(context: object) -> None:
             Structured value returned by this callable.
     """
     typed_context = _context(context)
-    typed_context.settings_temp_dir = tempfile.TemporaryDirectory()
+    typed_context.settings_temp_dir = managed_temporary_directory(context)
     typed_context.sync_provider = ScenarioSyncProvider()
     typed_context.project_ids = {}
     settings_service = build_default_settings_service(
@@ -724,7 +665,7 @@ def step_real_sync_shell_with_failing_scope_resolution(context: object) -> None:
         )
     )
     typed_context.sync_root = app.build()
-    typed_context.shell = app._shell
+    typed_context.shell = app.shell
     typed_context.sync_screen = cast(
         SyncScreen, typed_context.sync_root.get_screen("sync")
     )
@@ -1251,7 +1192,7 @@ def step_assert_sync_screen(context: object) -> None:
     """
     typed_context = _context(context)
     typed_context.sync_screen.refresh()
-    if "Files: 2" not in typed_context.sync_screen._summary_label.text:
+    if "Files: 2" not in typed_context.sync_screen.summary_text:
         _raise_bdd_expectation_failure("features/steps/sync_steps.py:1229")
 
 
@@ -1298,7 +1239,7 @@ def step_assert_sync_screen_uploaded_files(context: object) -> None:
     """
     typed_context = _context(context)
     typed_context.sync_screen.refresh()
-    if "Files: 2" not in typed_context.sync_screen._summary_label.text:
+    if "Files: 2" not in typed_context.sync_screen.summary_text:
         raise AssertionError
 
 
@@ -1316,7 +1257,7 @@ def step_start_sync_from_detail_screen(context: object) -> None:
     """
     typed_context = _context(context)
     typed_context.sync_root.current = "project_detail"
-    typed_context.detail_screen._start_sync()
+    typed_context.detail_screen.trigger_start_sync()
 
 
 @when("the operator starts the local to remote sync workflow")

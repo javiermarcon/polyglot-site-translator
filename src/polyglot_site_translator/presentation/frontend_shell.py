@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from threading import Lock, Thread
-from types import TracebackType
 
 from polyglot_site_translator.domain.po_processing.models import POProcessingProgress
 from polyglot_site_translator.domain.site_registry.locales import (
@@ -1545,15 +1544,7 @@ class FrontendShell:
         normalized_locales = normalize_default_locale(locales, label="Selected locales")
         detail = self.project_detail_state
         if options is None and detail is not None:
-            options = build_translation_options(
-                compile_mo=detail.compile_mo,
-                use_external_translator=detail.use_external_translator,
-                use_translation_cache=detail.use_translation_cache,
-                only_fuzzy=detail.only_fuzzy,
-                dry_run=detail.dry_run,
-                stats_only=detail.stats_only,
-                report_inconsistencies=detail.report_inconsistencies,
-            )
+            options = detail.translation_options
         resolved_options = build_translation_options() if options is None else options
         return TranslationWorkflowRequestViewModel(
             locales=normalized_locales,
@@ -1599,7 +1590,6 @@ class FrontendShell:
         *,
         context: str,
         thread_name: str | None = None,
-        traceback: TracebackType | None = None,
     ) -> None:
         """Convert an unhandled runtime error into visible UI state.
 
@@ -1611,8 +1601,6 @@ class FrontendShell:
             context:
                 Value supplied to this callable.
             thread_name:
-                Value supplied to this callable.
-            traceback:
                 Value supplied to this callable.
 
         Returns:

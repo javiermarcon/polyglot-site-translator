@@ -98,6 +98,20 @@ module = [
 ]
 ignore_missing_imports = true
 
+[tool.pylint.design]
+max-args = 13
+max-attributes = 30
+max-branches = 15
+max-locals = 41
+max-parents = 8
+max-public-methods = 43
+max-returns = 12
+max-statements = 73
+min-public-methods = 0
+
+[tool.pylint.format]
+max-module-lines = 2600
+
 [tool.ruff]
 target-version = "py312"
 line-length = 88

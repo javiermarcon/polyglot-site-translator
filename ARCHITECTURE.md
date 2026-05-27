@@ -87,6 +87,40 @@ The codebase should be organized around these layers:
 
 ---
 
+## Operational Safety Architecture
+
+Operational safety is part of the architecture, not only style.
+
+Long-running workflows must:
+
+- expose structured progress
+- surface partial failures explicitly
+- preserve deterministic state transitions
+- avoid hidden background mutations
+- support cancellation or timeout handling when practical
+- tolerate interruption safely when feasible
+
+Remote synchronization, translation-provider calls, source scanning, report
+generation, and filesystem-heavy workflows must prefer incremental or streaming
+behavior when possible.
+
+Forbidden architectural patterns:
+
+- hidden background threads/tasks started from UI callbacks
+- orphaned asyncio tasks
+- unbounded polling in services or presentation code
+- hidden IO inside property accessors or render helpers
+- destructive workflows without explicit service-level ownership
+- infrastructure code that mutates presentation state directly
+
+Required architectural patterns:
+
+- services orchestrate long-running workflows
+- infrastructure exposes typed operational capabilities
+- presentation consumes prepared state and progress snapshots
+- failures cross boundaries as typed errors or structured results
+- retries preserve idempotency and operational visibility
+
 ## Main domains
 
 ### 1. Site registry
@@ -107,6 +141,8 @@ Examples:
 Current first real implementation:
 
 - `domain/site_registry/` defines typed models, contracts, and explicit errors
+- `domain/site_registry/validation.py` centralizes mandatory text validation
+  shared by registry and remote-configuration application services
 - `domain/remote_connections/` defines typed descriptors, configs, provider/session contracts, session state, and test results
 - `domain/remote_connections/` also persists per-project remote flags such as the filtered-vs-full sync preference
 - `domain/sync/` defines sync direction, remote/local file descriptors, summaries, results, and explicit sync errors
@@ -195,7 +231,17 @@ This logic must remain reusable across framework adapters.
 Current implemented PO stage:
 
 - real PO discovery from a project workspace (`*.po` recursive)
-- locale-family grouping by shared relative path and locale suffix
+- locale-family grouping by shared relative path, locale suffix, or canonical
+  gettext locale directory
+- gettext package layouts such as `locale/es/LC_MESSAGES/django.po`,
+  `translations/es/LC_MESSAGES/messages.po`, and other
+  `<locale>/LC_MESSAGES/<domain>.po` trees are normalized by using the locale
+  directory as the locale and by grouping family keys across sibling locale
+  directories
+- WordPress language-pack layouts such as `text-domain-es_ES.po`,
+  `text-domain-de_DE_formal.po`, and locale-only `es_ES.po` files are
+  normalized with stable family keys so sibling locale variants are processed
+  together
 - exact selected-locale filtering when multiple locales are configured or chosen in the popup
 - base-language expansion when only one locale is configured, so sibling regional variants are still processed together
 - synchronization of missing entries between locale variants
@@ -213,6 +259,7 @@ Current implemented PO stage:
 - hashtag-like slug tokens are skipped before external translation to avoid sending non-linguistic values such as `#tag1`
 - persisted write-back to the same PO files after synchronization
 - sibling `.mo` compilation after each persisted `.po` only when the effective project/run preference enables it
+- framework-specific MO compilation strategy resolution after PO persistence; Django projects attempt `manage.py compilemessages` first and fall back to the shared `polib` compiler when Django compilation is unavailable, times out, or exits with an error
 - optional `dry-run` mode that computes translation results without writing `.po` or `.mo`
 - optional `stats-only` mode that computes workflow statistics without writing `.po` or `.mo`
 - optional inconsistency reporting across locale variants during the same family run
@@ -433,14 +480,16 @@ The current repository baseline includes a first Kivy frontend shell under `src/
 Key responsibilities:
 
 - `app.py` and `__main__.py` expose the graphical entrypoint.
-- `app.py` now also applies safe runtime defaults before importing Kivy-heavy modules.
+- `app.py` applies safe runtime defaults only inside `create_kivy_app()`,
+  before lazily importing Kivy-heavy modules; importing the public factory
+  module itself does not mutate process configuration.
 - `bootstrap.py` wires the presentation shell with injectable service contracts.
 - `presentation/contracts.py` defines UI-facing protocols for project catalog and workflow actions.
 - `presentation/view_models.py` defines typed dataclasses for dashboard, projects, project detail, sync, audit, and PO processing states.
 - `presentation/frontend_shell.py` centralizes navigation-safe orchestration without embedding infrastructure logic in widgets.
 - `presentation/frontend_shell.py` also surfaces recoverable unhandled runtime failures into typed UI state.
 - `presentation/frontend_shell.py` now also owns the grouped application menu state and contextual route enabling.
-- `presentation/fakes.py` is now limited to real runtime wiring for the graphical entrypoint.
+- `presentation/runtime_wiring.py` is now limited to real runtime wiring for the graphical entrypoint.
 - test doubles for implemented frontend workflows live in test-only support modules, not in production bundles under `src/`.
 - `presentation/kivy/` contains thin `ScreenManager` wiring and screen classes that render already-prepared state.
 - `presentation/kivy/app.py` installs runtime exception routing so uncaught foreground/background failures are converted into visible shell state whenever possible.

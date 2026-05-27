@@ -5,11 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-import tempfile
-from typing import Any, NoReturn, Protocol, TypeVar, cast
+from typing import Any, NoReturn, Protocol, cast
 
-import behave as behave_module  # type: ignore[import-untyped]
-
+from features.steps.decorators import given, then, when
+from features.steps.resources import (
+    ManagedTemporaryDirectory,
+    local_only_site_editor,
+    managed_temporary_directory,
+)
 from polyglot_site_translator.bootstrap import create_frontend_shell
 from polyglot_site_translator.domain.remote_connections.models import (
     RemoteConnectionConfig,
@@ -20,6 +23,7 @@ from polyglot_site_translator.domain.remote_connections.models import (
 from polyglot_site_translator.domain.sync.models import (
     RemoteSyncFile,
     SyncProgressEvent,
+    SyncProgressStage,
 )
 from polyglot_site_translator.infrastructure.remote_connections.registry import (
     RemoteConnectionRegistry,
@@ -27,18 +31,12 @@ from polyglot_site_translator.infrastructure.remote_connections.registry import 
 from polyglot_site_translator.infrastructure.settings import (
     build_default_settings_service,
 )
-from polyglot_site_translator.presentation.fakes import build_default_frontend_services
 from polyglot_site_translator.presentation.frontend_shell import FrontendShell
+from polyglot_site_translator.presentation.runtime_wiring import (
+    build_default_frontend_services,
+)
 from polyglot_site_translator.presentation.view_models import SiteEditorViewModel
 from polyglot_site_translator.services.remote_connections import RemoteConnectionService
-
-StepFunction = TypeVar("StepFunction", bound=Callable[..., object])
-
-given = cast(
-    Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.given
-)
-when = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.when)
-then = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.then)
 
 
 def _raise_bdd_expectation_failure(location: str) -> NoReturn:
@@ -100,8 +98,8 @@ class StubRemoteConnectionProvider:
             error_code=self.result.error_code,
         )
 
+    @staticmethod
     def list_remote_files(
-        self,
         config: RemoteConnectionConfig,
         progress_callback: Callable[[SyncProgressEvent], None] | None = None,
         *,
@@ -110,19 +108,29 @@ class StubRemoteConnectionProvider:
         """Handle list remote files.
 
         Args:
-            self:
-                Value supplied to this callable.
             config:
-                Value supplied to this callable.
+                Connection accepted by the provider contract; no files exist in this
+                connection-validation scenario.
             progress_callback:
-                Value supplied to this callable.
+                Optional observer notified of the empty listing result.
             max_files:
-                Value supplied to this callable.
+                Requested listing bound included in the progress observation.
 
         Returns:
             value:
                 Structured value returned by this callable.
         """
+        if progress_callback is not None:
+            progress_callback(
+                SyncProgressEvent(
+                    stage=SyncProgressStage.LISTING_REMOTE,
+                    message=(
+                        f"No files listed for {config.host} within limit {max_files}."
+                    ),
+                    files_discovered=0,
+                    total_files=0,
+                )
+            )
         return []
 
     @staticmethod
@@ -134,14 +142,24 @@ class StubRemoteConnectionProvider:
 
         Args:
             config:
-                Value supplied to this callable.
+                Connection accepted by the provider contract; no files exist in this
+                connection-validation scenario.
             progress_callback:
-                Value supplied to this callable.
+                Optional observer notified of the empty iteration result.
 
         Returns:
             value:
                 Structured value returned by this callable.
         """
+        if progress_callback is not None:
+            progress_callback(
+                SyncProgressEvent(
+                    stage=SyncProgressStage.LISTING_REMOTE,
+                    message=f"No files iterated for {config.host}.",
+                    files_discovered=0,
+                    total_files=0,
+                )
+            )
         return iter(())
 
     @staticmethod
@@ -163,8 +181,8 @@ class StubRemoteConnectionProvider:
         msg = f"open_session not used in this BDD provider for {config.connection_type}"
         raise AssertionError(msg)
 
+    @staticmethod
     def download_file(
-        self,
         config: RemoteConnectionConfig,
         remote_path: str,
         progress_callback: Callable[[SyncProgressEvent], None] | None = None,
@@ -172,8 +190,6 @@ class StubRemoteConnectionProvider:
         """Handle download file.
 
         Args:
-            self:
-                Value supplied to this callable.
             config:
                 Value supplied to this callable.
             remote_path:
@@ -189,7 +205,15 @@ class StubRemoteConnectionProvider:
             AssertionError:
                 Raised when this callable hits the corresponding error path.
         """
-        msg = f"download not used in this BDD provider for {remote_path}"
+        progress_state = (
+            "with progress callback"
+            if progress_callback is not None
+            else "without progress callback"
+        )
+        msg = (
+            f"download not used in this BDD provider for {remote_path} "
+            f"over {config.connection_type} {progress_state}"
+        )
         raise AssertionError(msg)
 
     @staticmethod
@@ -216,7 +240,15 @@ class StubRemoteConnectionProvider:
             AssertionError:
                 Raised when this callable hits the corresponding error path.
         """
-        msg = f"ensure_remote_directory not used in this BDD provider for {remote_path}"
+        progress_state = (
+            "with progress callback"
+            if progress_callback is not None
+            else "without progress callback"
+        )
+        msg = (
+            f"ensure_remote_directory not used in this BDD provider for "
+            f"{remote_path} over {config.connection_type} {progress_state}"
+        )
         raise AssertionError(msg)
 
     @staticmethod
@@ -246,7 +278,15 @@ class StubRemoteConnectionProvider:
             AssertionError:
                 Raised when this callable hits the corresponding error path.
         """
-        msg = f"upload not used in this BDD provider for {remote_path}"
+        progress_state = (
+            "with progress callback"
+            if progress_callback is not None
+            else "without progress callback"
+        )
+        msg = (
+            f"upload not used in this BDD provider for {remote_path} over "
+            f"{config.connection_type} ({len(contents)} bytes, {progress_state})"
+        )
         raise AssertionError(msg)
 
 
@@ -265,7 +305,7 @@ class BehaveRemoteConnectionContext(Protocol):
     """
 
     shell: FrontendShell
-    settings_temp_dir: tempfile.TemporaryDirectory[str]
+    settings_temp_dir: ManagedTemporaryDirectory
     remote_connection_service: RemoteConnectionService
     editor_draft: SiteEditorViewModel
 
@@ -319,7 +359,7 @@ def step_remote_connection_shell(context: object) -> None:
             Structured value returned by this callable.
     """
     typed_context = _context(context)
-    typed_context.settings_temp_dir = tempfile.TemporaryDirectory()
+    typed_context.settings_temp_dir = managed_temporary_directory(context)
     typed_context.remote_connection_service = RemoteConnectionService(
         registry=RemoteConnectionRegistry.default_registry(providers=[])
     )
@@ -447,19 +487,9 @@ def step_submit_without_remote(context: object) -> None:
     """
     typed_context = _context(context)
     typed_context.shell.save_new_project(
-        SiteEditorViewModel(
-            site_id=None,
+        local_only_site_editor(
             name="Local Project",
-            framework_type="unknown",
             local_path="/workspace/local-project",
-            default_locale="en_US",
-            connection_type="none",
-            remote_host="",
-            remote_port="",
-            remote_username="",
-            remote_password="",
-            remote_path="",
-            is_active=True,
         )
     )
 
@@ -530,19 +560,9 @@ def step_fill_no_remote_draft(context: object) -> None:
             Structured value returned by this callable.
     """
     typed_context = _context(context)
-    typed_context.editor_draft = SiteEditorViewModel(
-        site_id=None,
+    typed_context.editor_draft = local_only_site_editor(
         name="Local Project",
-        framework_type="unknown",
         local_path="/workspace/local-project",
-        default_locale="en_US",
-        connection_type="none",
-        remote_host="",
-        remote_port="",
-        remote_username="",
-        remote_password="",
-        remote_path="",
-        is_active=True,
     )
 
 

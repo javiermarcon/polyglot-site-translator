@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from polyglot_site_translator.domain.remote_connections.models import (
     RemoteConnectionConfig,
@@ -49,13 +49,13 @@ class SiteRegistrationInput:
     default_locale: str
     remote_connection: RemoteConnectionConfigInput | None
     is_active: bool
-    compile_mo: bool = True
-    use_external_translator: bool = True
-    use_translation_cache: bool = True
-    only_fuzzy: bool = False
-    dry_run: bool = False
-    stats_only: bool = False
-    report_inconsistencies: bool = False
+    compile_mo: bool = field(default=True)
+    use_external_translator: bool = field(default=True)
+    use_translation_cache: bool = field(default=True)
+    only_fuzzy: bool = field(default=False)
+    dry_run: bool = field(default=False)
+    stats_only: bool = field(default=False)
+    report_inconsistencies: bool = field(default=False)
 
 
 @dataclass(frozen=True)
@@ -97,13 +97,13 @@ class SiteProject:
     local_path: str
     default_locale: str
     is_active: bool
-    compile_mo: bool = True
-    use_external_translator: bool = True
-    use_translation_cache: bool = True
-    only_fuzzy: bool = False
-    dry_run: bool = False
-    stats_only: bool = False
-    report_inconsistencies: bool = False
+    compile_mo: bool = field(default=True)
+    use_external_translator: bool = field(default=True)
+    use_translation_cache: bool = field(default=True)
+    only_fuzzy: bool = field(default=False)
+    dry_run: bool = field(default=False)
+    stats_only: bool = field(default=False)
+    report_inconsistencies: bool = field(default=False)
 
 
 @dataclass(frozen=True)

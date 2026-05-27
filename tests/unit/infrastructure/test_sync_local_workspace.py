@@ -31,12 +31,9 @@ class _RootLikePath:
         self.parent = self
         self.mkdir_calls: list[tuple[bool, bool]] = []
 
-    def exists(self) -> bool:
+    @staticmethod
+    def exists() -> bool:
         """Handle exists.
-
-        Args:
-            self:
-                Value supplied to this callable.
 
         Returns:
             value:
@@ -44,12 +41,9 @@ class _RootLikePath:
         """
         return False
 
-    def is_dir(self) -> bool:
+    @staticmethod
+    def is_dir() -> bool:
         """Handle is dir.
-
-        Args:
-            self:
-                Value supplied to this callable.
 
         Returns:
             value:

@@ -631,12 +631,11 @@ def test_implicit_ftp_tls_wraps_socket_and_reads_server_response(
             None: This type does not declare class-level attributes.
         """
 
-        def makefile(self, mode: str, encoding: str) -> str:
+        @staticmethod
+        def makefile(mode: str, encoding: str) -> str:
             """Handle makefile.
 
             Args:
-                self:
-                    Value supplied to this callable.
                 mode:
                     Value supplied to this callable.
                 encoding:
@@ -656,14 +655,11 @@ def test_implicit_ftp_tls_wraps_socket_and_reads_server_response(
             None: This type does not declare class-level attributes.
         """
 
-        def wrap_socket(
-            self, sock: object, *, server_hostname: str
-        ) -> _FakeWrappedSocket:
+        @staticmethod
+        def wrap_socket(sock: object, *, server_hostname: str) -> _FakeWrappedSocket:
             """Handle wrap socket.
 
             Args:
-                self:
-                    Value supplied to this callable.
                 sock:
                     Value supplied to this callable.
                 server_hostname:

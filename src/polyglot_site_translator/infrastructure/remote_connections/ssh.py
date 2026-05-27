@@ -7,7 +7,7 @@ from importlib import import_module
 from pathlib import Path
 import posixpath
 import stat
-from typing import Any, cast
+from typing import Any, cast, override
 
 from polyglot_site_translator.domain.remote_connections.models import (
     BuiltinRemoteConnectionType,
@@ -32,6 +32,21 @@ from polyglot_site_translator.infrastructure.remote_connections.base import (
     RemoteConnectionOperationError,
     RemoteConnectionTransportError,
     RemoteConnectionUploadError,
+    build_connection_test_result,
+    build_failed_connection_test_result,
+    normalize_common_transport_failure,
+    remote_directory_segments,
+    report_remote_directory_creation,
+    report_remote_download,
+    report_remote_listing,
+    report_remote_upload,
+)
+
+_SSH_AUTHENTICATION_PATTERNS = (
+    "authentication failed",
+    "auth failed",
+    "permission denied",
+    "login failed",
 )
 
 
@@ -49,6 +64,7 @@ class SFTPRemoteConnectionProvider(BaseRemoteConnectionProvider):
         default_port=22,
     )
 
+    @override
     def test_connection(
         self,
         config: RemoteConnectionConfigInput,
@@ -57,16 +73,17 @@ class SFTPRemoteConnectionProvider(BaseRemoteConnectionProvider):
 
         Args:
             self:
-                Value supplied to this callable.
+                SFTP provider implementing the remote-provider contract.
             config:
-                Value supplied to this callable.
+                Validated connection fields to probe over SSH.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            RemoteConnectionTestResult:
+                Observable success or structured transport failure result.
         """
         return _test_ssh_connection(config, "Connected successfully using SFTP.")
 
+    @override
     def open_session(
         self,
         config: RemoteConnectionConfig,
@@ -75,13 +92,13 @@ class SFTPRemoteConnectionProvider(BaseRemoteConnectionProvider):
 
         Args:
             self:
-                Value supplied to this callable.
+                SFTP provider implementing the remote-provider contract.
             config:
-                Value supplied to this callable.
+                Persisted remote configuration for the sync workflow.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            _SshRemoteConnectionSession:
+                Reusable SSH-backed SFTP synchronization session.
         """
         return _SshRemoteConnectionSession(config=config, transport_label="SFTP")
 
@@ -100,6 +117,7 @@ class SCPRemoteConnectionProvider(BaseRemoteConnectionProvider):
         default_port=22,
     )
 
+    @override
     def test_connection(
         self,
         config: RemoteConnectionConfigInput,
@@ -108,16 +126,17 @@ class SCPRemoteConnectionProvider(BaseRemoteConnectionProvider):
 
         Args:
             self:
-                Value supplied to this callable.
+                SCP provider implementing the remote-provider contract.
             config:
-                Value supplied to this callable.
+                Validated connection fields to probe over SSH.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            RemoteConnectionTestResult:
+                Observable success or structured transport failure result.
         """
         return _test_ssh_connection(config, "Connected successfully using SCP.")
 
+    @override
     def open_session(
         self,
         config: RemoteConnectionConfig,
@@ -126,13 +145,13 @@ class SCPRemoteConnectionProvider(BaseRemoteConnectionProvider):
 
         Args:
             self:
-                Value supplied to this callable.
+                SCP provider implementing the remote-provider contract.
             config:
-                Value supplied to this callable.
+                Persisted remote configuration for the sync workflow.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            _SshRemoteConnectionSession:
+                Reusable SSH-backed SCP synchronization session.
         """
         return _SshRemoteConnectionSession(config=config, transport_label="SCP")
 
@@ -277,13 +296,8 @@ class _SshRemoteConnectionSession(BaseRemoteConnectionSession):
                 message=msg,
             )
         try:
-            _emit_progress(
-                progress_callback,
-                SyncProgressEvent(
-                    stage=SyncProgressStage.DOWNLOADING_FILE,
-                    message=f"Downloading remote file {remote_path}.",
-                    command_text=f"{self._transport_label} GET {remote_path}",
-                ),
+            report_remote_download(
+                progress_callback, self._transport_label, "GET", remote_path
             )
             remote_file = self._sftp_client.file(remote_path, mode="rb")
             try:
@@ -329,28 +343,14 @@ class _SshRemoteConnectionSession(BaseRemoteConnectionSession):
                 error_code="remote_session_not_open",
                 message=msg,
             )
-        normalized_path = posixpath.normpath(remote_path)
-        if normalized_path == "/":
-            return 0
         created_segments = 0
-        current_path = ""
-        for segment in [part for part in normalized_path.split("/") if part]:
-            current_path = (
-                f"{current_path}/{segment}" if current_path else f"/{segment}"
-            )
+        for current_path in remote_directory_segments(posixpath.normpath(remote_path)):
             try:
                 self._sftp_client.stat(current_path)
             except _ssh_runtime_error_types():
                 try:
-                    _emit_progress(
-                        progress_callback,
-                        SyncProgressEvent(
-                            stage=SyncProgressStage.PREPARING_REMOTE,
-                            message=f"Creating remote directory {current_path}.",
-                            command_text=(
-                                f"{self._transport_label} MKDIR {current_path}"
-                            ),
-                        ),
+                    report_remote_directory_creation(
+                        progress_callback, self._transport_label, current_path
                     )
                     self._sftp_client.mkdir(current_path)
                     created_segments += 1
@@ -398,13 +398,8 @@ class _SshRemoteConnectionSession(BaseRemoteConnectionSession):
                 message=msg,
             )
         try:
-            _emit_progress(
-                progress_callback,
-                SyncProgressEvent(
-                    stage=SyncProgressStage.UPLOADING_FILE,
-                    message=f"Uploading local file into {remote_path}.",
-                    command_text=f"{self._transport_label} PUT {remote_path}",
-                ),
+            report_remote_upload(
+                progress_callback, self._transport_label, "PUT", remote_path
             )
             remote_file = self._sftp_client.file(remote_path, mode="wb")
             try:
@@ -485,11 +480,9 @@ def _test_ssh_connection(
         sftp_client = ssh_client.open_sftp()
         sftp_client.chdir(config.remote_path)
     except RemoteConnectionDependencyError as error:
-        return RemoteConnectionTestResult(
+        return build_connection_test_result(
+            config,
             success=False,
-            connection_type=config.connection_type,
-            host=config.host,
-            port=config.port,
             message=str(error),
             error_code=error.error_code,
         )
@@ -498,27 +491,14 @@ def _test_ssh_connection(
             error,
             default_code="ssh_connection_failed",
         )
-        return RemoteConnectionTestResult(
-            success=False,
-            connection_type=config.connection_type,
-            host=config.host,
-            port=config.port,
-            message=_format_connection_test_error(
-                config=config,
-                error=normalized_error,
-            ),
-            error_code=normalized_error.error_code,
-        )
+        return build_failed_connection_test_result(config, "SSH", normalized_error)
     finally:
         _close_sftp_client(sftp_client)
         _close_ssh_client(ssh_client)
-    return RemoteConnectionTestResult(
+    return build_connection_test_result(
+        config,
         success=True,
-        connection_type=config.connection_type,
-        host=config.host,
-        port=config.port,
         message=success_message,
-        error_code=None,
     )
 
 
@@ -848,7 +828,7 @@ def _normalize_ssh_error(
     *,
     default_code: str,
 ) -> RemoteConnectionOperationError:
-    """Normalize ssh error.
+    """Translate an SSH-family failure into a stable provider error.
 
     Args:
         error:
@@ -860,44 +840,28 @@ def _normalize_ssh_error(
         value:
             Structured value returned by this callable.
     """
-    error_message = str(error).strip() or default_code.replace("_", " ")
+    error_message, error_code = normalize_common_transport_failure(
+        error,
+        default_code=default_code,
+        authentication_patterns=_SSH_AUTHENTICATION_PATTERNS,
+    )
     normalized_message = error_message.lower()
-    error_code = default_code
-    if _matches_any(
-        normalized_message,
-        [
-            "temporary failure in name resolution",
-            "name or service not known",
-            "nodename nor servname provided",
-            "getaddrinfo failed",
-        ],
-    ):
-        error_code = "dns_resolution_failed"
-    elif _matches_any(normalized_message, ["timed out", "timeout"]):
-        error_code = "connection_timeout"
-    elif _matches_any(normalized_message, ["connection refused", "actively refused"]):
-        error_code = "connection_refused"
-    elif _matches_any(
-        normalized_message,
-        ["authentication failed", "auth failed", "permission denied", "login failed"],
-    ):
-        error_code = "authentication_failed"
-    elif _matches_any(
+    if error_code == default_code and _matches_any(
         normalized_message,
         ["not found in known_hosts", "server not found in known_hosts"],
     ):
         error_code = "unknown_ssh_host_key"
-    elif _matches_any(
+    elif error_code == default_code and _matches_any(
         normalized_message,
         ["host key", "known_hosts", "hostkey"],
     ):
         error_code = "host_key_failed"
-    elif _matches_any(
+    elif error_code == default_code and _matches_any(
         normalized_message,
         ["no such file", "missing remote path", "not found"],
     ):
         error_code = "remote_path_not_found"
-    elif _matches_any(
+    elif error_code == default_code and _matches_any(
         normalized_message, ["channel", "connection reset", "broken pipe"]
     ):
         error_code = "transport_io_failed"
@@ -997,30 +961,6 @@ def _ssh_error_type_for(
     return error_type
 
 
-def _format_connection_test_error(
-    *,
-    config: RemoteConnectionConfigInput,
-    error: RemoteConnectionOperationError,
-) -> str:
-    """Format connection test error.
-
-    Args:
-        config:
-            Value supplied to this callable.
-        error:
-            Value supplied to this callable.
-
-    Returns:
-        value:
-            Structured value returned by this callable.
-    """
-    return (
-        f"SSH connection test failed for {config.connection_type} "
-        f"{config.host}:{config.port} at remote path '{config.remote_path}'. "
-        f"Cause ({error.error_code}): {error}"
-    )
-
-
 def _matches_any(message: str, patterns: list[str]) -> bool:
     """Handle matches any.
 
@@ -1060,14 +1000,7 @@ def _walk_sftp_directory(
         value:
             Structured value returned by this callable.
     """
-    _emit_progress(
-        progress_callback,
-        SyncProgressEvent(
-            stage=SyncProgressStage.LISTING_REMOTE,
-            message=f"Listing remote directory {current_remote_path}.",
-            command_text=f"SFTP LIST {current_remote_path}",
-        ),
-    )
+    report_remote_listing(progress_callback, "SFTP", "LIST", current_remote_path)
     for entry in sftp_client.listdir_attr(current_remote_path):
         remote_path = _join_remote_path(current_remote_path, entry.filename)
         entry_mode = int(getattr(entry, "st_mode", 0) or 0)

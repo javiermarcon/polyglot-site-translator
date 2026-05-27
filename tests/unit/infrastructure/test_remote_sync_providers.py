@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, cast, override
 
 import pytest
 
@@ -223,6 +223,7 @@ class _ControlledBaseSession(BaseRemoteConnectionSession):
         if self.connect_errors:
             raise self.connect_errors.pop(0)
 
+    @override
     def _iter_remote_files(
         self, progress_callback: Any = None
     ) -> Iterator[RemoteSyncFile]:
@@ -244,6 +245,7 @@ class _ControlledBaseSession(BaseRemoteConnectionSession):
             size_bytes=8,
         )
 
+    @override
     def _download_file(self, remote_path: str, progress_callback: Any = None) -> bytes:
         """Handle download file.
 
@@ -261,6 +263,7 @@ class _ControlledBaseSession(BaseRemoteConnectionSession):
         """
         return remote_path.encode()
 
+    @override
     def _ensure_remote_directory(
         self, remote_path: str, progress_callback: Any = None
     ) -> int:
@@ -280,6 +283,7 @@ class _ControlledBaseSession(BaseRemoteConnectionSession):
         """
         return 1
 
+    @override
     def _upload_file(
         self,
         remote_path: str,
@@ -804,6 +808,7 @@ def test_base_remote_provider_materializes_a_bounded_remote_file_list() -> None:
             default_port=22,
         )
 
+        @override
         def test_connection(
             self,
             config: RemoteConnectionConfigInput,
@@ -934,6 +939,7 @@ def test_base_remote_provider_closes_session_material__5808() -> None:
                 ]
             )
 
+        @override
         def test_connection(
             self,
             config: RemoteConnectionConfigInput,
@@ -1028,6 +1034,7 @@ def test_base_remote_provider_iter_remote_files_closes_the_session() -> None:
                 ]
             )
 
+        @override
         def test_connection(
             self,
             config: RemoteConnectionConfigInput,
@@ -1100,6 +1107,7 @@ def test_base_remote_provider_rejects_non_positive_materialization_limits() -> N
             default_port=22,
         )
 
+        @override
         def test_connection(
             self,
             config: RemoteConnectionConfigInput,
@@ -1125,6 +1133,7 @@ def test_base_remote_provider_rejects_non_positive_materialization_limits() -> N
                 error_code=None,
             )
 
+        @override
         def open_session(self, config: RemoteConnectionConfig) -> _ListBackedSession:
             """Handle open session.
 
@@ -1396,6 +1405,7 @@ def test_sftp_session_wraps_open_sftp_failures(monkeypatch: pytest.MonkeyPatch) 
             None: This type does not declare class-level attributes.
         """
 
+        @override
         def open_sftp(self) -> _FakeSftpClient:
             """Handle open sftp.
 
@@ -1502,6 +1512,7 @@ def test_sftp_session_wraps_incremental_listing_errors(
             None: This type does not declare class-level attributes.
         """
 
+        @override
         def listdir_attr(self, remote_path: str) -> list[_FakeSftpEntry]:
             """Handle listdir attr.
 
@@ -1557,6 +1568,7 @@ def test_sftp_session_wraps_incremental_download_errors(
             None: This type does not declare class-level attributes.
         """
 
+        @override
         def file(self, remote_path: str, *, mode: str) -> _FakeRemoteFile:
             """Handle file.
 
@@ -1935,6 +1947,7 @@ def test_ftp_provider_wraps_listing_failures_as_os_errors(
             None: This type does not declare class-level attributes.
         """
 
+        @override
         def mlsd(self, remote_path: str) -> list[tuple[str, dict[str, str]]]:
             """Handle mlsd.
 
@@ -2176,10 +2189,10 @@ def test_walk_ftp_directory_skips_navigation_and_unknown_entries() -> None:
                     "/": [
                         (".", {"type": "cdir"}),
                         ("..", {"type": "pdir"}),
-                        ("tmp", {"type": "dir"}),
+                        ("workspace", {"type": "dir"}),
                         ("ignored", {"type": "link"}),
                     ],
-                    "/tmp": [("messages.po", {"type": "file", "size": "7"})],
+                    "/workspace": [("messages.po", {"type": "file", "size": "7"})],
                 },
                 file_bytes={},
             ),
@@ -2189,7 +2202,7 @@ def test_walk_ftp_directory_skips_navigation_and_unknown_entries() -> None:
     )
 
     assert [remote_file.relative_path for remote_file in remote_files] == [
-        "tmp/messages.po"
+        "workspace/messages.po"
     ]
 
 
@@ -2764,6 +2777,7 @@ def test_iter_ssh_files_wraps_listing_errors(monkeypatch: pytest.MonkeyPatch) ->
             """
             super().__init__(listing={}, file_bytes={})
 
+        @override
         def listdir_attr(self, remote_path: str) -> list[_FakeSftpEntry]:
             """Handle listdir attr.
 
@@ -2831,6 +2845,7 @@ def test_download_ssh_file_wraps_transport_errors(
             """
             super().__init__(listing={}, file_bytes={})
 
+        @override
         def file(self, remote_path: str, *, mode: str) -> _FakeRemoteFile:
             """Handle file.
 
@@ -2905,6 +2920,7 @@ def test_download_ssh_file_explains_generic_sftp_failures(
             """
             super().__init__(listing={}, file_bytes={})
 
+        @override
         def file(self, remote_path: str, *, mode: str) -> _FakeRemoteFile:
             """Handle file.
 
@@ -3032,6 +3048,7 @@ def test_connect_ssh_client_wraps_paramiko_ssh_exceptions(
             None: This type does not declare class-level attributes.
         """
 
+        @override
         def connect(
             self,
             *,
@@ -3188,6 +3205,7 @@ def test_base_remote_provider_short_lived_operations_delegate_and_close_sessions
                 self.upload_session,
             ]
 
+        @override
         def test_connection(
             self,
             config: RemoteConnectionConfigInput,
@@ -3587,6 +3605,7 @@ def test_sftp_session_wraps_upload_errors(
             None: This type does not declare class-level attributes.
         """
 
+        @override
         def file(self, remote_path: str, *, mode: str) -> _FakeRemoteFile:
             """Handle file.
 

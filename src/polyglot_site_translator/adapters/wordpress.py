@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import override
 
 from polyglot_site_translator.adapters.base import BaseFrameworkAdapter
+from polyglot_site_translator.adapters.common import (
+    new_detection_evidence,
+)
 from polyglot_site_translator.domain.framework_detection.models import (
     FrameworkDetectionResult,
 )
@@ -33,18 +37,21 @@ class WordPressFrameworkAdapter(BaseFrameworkAdapter):
     adapter_name: str = "wordpress_adapter"
     display_name: str = "WordPress"
 
+    @override
     def get_sync_scope(self, project_path: Path) -> AdapterSyncScope:
         """Return the default WordPress sync scope.
 
         Args:
             self:
-                Value supplied to this callable.
+                WordPress adapter implementing the framework scope contract.
             project_path:
-                Value supplied to this callable.
+                Registered project root. WordPress default rules are stable
+                and do not require reading this path.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            AdapterSyncScope:
+                Language, theme, and plugin inclusion rules for filtered
+                synchronization.
         """
         return AdapterSyncScope(
             filters=(
@@ -84,11 +91,9 @@ class WordPressFrameworkAdapter(BaseFrameworkAdapter):
         wp_includes = project_path / "wp-includes"
         wp_admin = project_path / "wp-admin"
 
-        evidence: list[str] = []
-        relevant_paths: list[str] = [str(project_path)]
-        config_files: list[str] = []
-        warnings: list[str] = []
-        confidence = 0
+        evidence, relevant_paths, config_files, warnings, confidence = (
+            new_detection_evidence(project_path)
+        )
 
         if wp_config.is_file():
             evidence.append("wp-config.php is present at the project root.")
@@ -109,15 +114,8 @@ class WordPressFrameworkAdapter(BaseFrameworkAdapter):
             confidence += 10
 
         if wp_config.is_file() or (wp_content.is_dir() and wp_includes.is_dir()):
-            return FrameworkDetectionResult(
-                framework_type=self.framework_type,
-                adapter_name=self.adapter_name,
-                matched=True,
-                confidence=min(confidence, 100),
-                evidence=evidence,
-                relevant_paths=relevant_paths,
-                config_files=config_files,
-                warnings=[],
+            return self.matched_detection(
+                confidence, evidence, relevant_paths, config_files
             )
 
         if evidence:

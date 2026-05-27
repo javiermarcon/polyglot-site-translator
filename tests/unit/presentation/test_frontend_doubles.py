@@ -7,6 +7,11 @@ from typing import cast
 
 import pytest
 
+from polyglot_site_translator.domain.po_processing.models import POProcessingProgress
+from polyglot_site_translator.domain.sync.models import (
+    SyncProgressEvent,
+    SyncProgressStage,
+)
 from polyglot_site_translator.presentation.errors import ControlledServiceError
 from polyglot_site_translator.presentation.view_models import (
     SiteEditorViewModel,
@@ -73,24 +78,31 @@ def test_stub_workflow_double_covers_success_and_fail_sync_branches() -> None:
             Structured value returned by this callable.
     """
     workflow = StubProjectWorkflowService()
+    sync_events: list[SyncProgressEvent] = []
+    upload_events: list[SyncProgressEvent] = []
+    po_events: list[POProcessingProgress] = []
+    request = TranslationWorkflowRequestViewModel(
+        locales="es_ES",
+        options=TranslationOptionsViewModel(
+            compile_mo=False,
+            use_external_translator=False,
+        ),
+    )
 
-    assert workflow.start_sync("dj-admin").status == "completed"
-    assert workflow.start_sync_to_remote("dj-admin").files_synced == 7
+    assert workflow.start_sync("dj-admin", sync_events.append).status == "completed"
+    assert (
+        workflow.start_sync_to_remote("dj-admin", upload_events.append).files_synced
+        == 7
+    )
     assert workflow.trust_remote_host_key("dj-admin").success is True
     assert workflow.start_audit("dj-admin").status == "completed"
     assert (
-        workflow.start_po_processing(
-            "dj-admin",
-            TranslationWorkflowRequestViewModel(
-                locales="es_ES",
-                options=TranslationOptionsViewModel(
-                    compile_mo=False,
-                    use_external_translator=False,
-                ),
-            ),
-        ).status
+        workflow.start_po_processing("dj-admin", request, po_events.append).status
         == "completed"
     )
+    assert sync_events[0].stage is SyncProgressStage.COMPLETED
+    assert upload_events[0].files_uploaded == 7
+    assert po_events[0].message == "Translated locale selection: es_ES."
 
     with pytest.raises(
         ControlledServiceError,

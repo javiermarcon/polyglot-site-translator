@@ -62,9 +62,16 @@ Canonical validation commands now include:
 
 - `python -m ruff check .`
 - `python -m ruff format --check .`
+- `python -m ruff check --preview --select PLR6301 .`
+- `python -m pylint --generated-members=bind,setter src tests features/steps`
 - `python -m mypy .`
 - `python tests/run_docstring_audit.py`
 - `python -m pytest`
+- `python -m behave`
+- `python -m coverage run -m pytest`
+- `python -m coverage report`
+- `python -m coverage html`
+- `pre-commit run --all-files`
 
 Static regression coverage must keep Python `assert` statements limited to
 pytest tests under `tests/`. Runtime code, scripts, and Behave steps must use
@@ -73,6 +80,19 @@ Tests and BDD steps must use `tempfile`, `tmp_path`, or repository-provided
 fixtures for temporary filesystem locations instead of hardcoded `/tmp` paths.
 Integration tests and BDD steps must exercise public APIs rather than protected
 members of client classes.
+The pre-commit source guardrail must reject module imports that resume after
+runtime module-level statements, and Ruff's preview `PLR6301` rule must reject
+unclassified instance-independent methods throughout the repository.
+The static standards suite must reject `del` statements used only to mask
+ignored parameters in source, BDD, or shared test-support code, matching
+DeepSource `PTC-W0043`.
+Pylint must scan `src`, `tests`, and `features/steps` with its checks enabled.
+The `generated-members=bind,setter` declaration describes Kivy event members
+that exist at runtime; it is not a diagnostic suppression.
+Repository-wide Pylint design thresholds are declared in `pyproject.toml` so
+typed workflow state and existing orchestration entrypoints have explicit
+maximum complexity bounds. Duplicate-code reporting remains enabled and must
+be resolved through shared ownership rather than configuration exclusions.
 
 Documentation validation for user-visible or developer-visible changes must
 include a manual check that:
@@ -81,6 +101,9 @@ include a manual check that:
 - `README_es.md` is Spanish
 - both files describe the same current behavior, setup, commands, and visible
   capabilities affected by the patch
+
+Optional dependency files such as `requirements/django.txt` must be kept
+documented when tests or workflows rely on optional framework tooling.
 
 ---
 
@@ -119,7 +142,9 @@ Coverage should be treated as a design requirement, not just a reporting metric.
 - expected infrastructure, persistence, transport, or adapter failures
 - typed exceptions and explicit error paths
 
-The repository target is to keep coverage near 99% for the touched logic. If a function, method, class branch, or error path is not covered, the omission must be narrow, justified, and documented in the work report.
+The repository target is 100% coverage for touched logic. If a function,
+method, class branch, or error path is not covered, the omission must be
+narrow, justified, and documented in the work report.
 
 They must not only verify “success cases”.
 They must also prove that the code behaves correctly under failure and boundary conditions.
@@ -221,6 +246,11 @@ Test:
 - discovery
 - locale extraction
 - family grouping
+- gettext `LC_MESSAGES` package layouts, including Django-style
+  `locale/<language>/LC_MESSAGES/django.po` and Flask-Babel-style
+  `translations/<language>/LC_MESSAGES/messages.po`
+- WordPress PO layouts, including text-domain locale suffixes and locale-only
+  filenames such as `shop-checkout-es_ES.po` and `es_ES.po`
 - synchronization
 - exact-locale filtering vs single-locale base expansion
 - project-level and run-level overrides for `.mo` compilation
@@ -231,6 +261,8 @@ Test:
 - progress reporting by completed untranslated entries
 - partial translation failures that must be reported per file while processing continues
 - `.mo` compilation after PO persistence
+- framework-specific MO compilation strategy selection, including Django
+  `manage.py compilemessages` invocation and fallback to the shared compiler
 - partial `.mo` compilation failures that must be reported per file while processing continues
 - provider transport/protocol failures that must be wrapped and reported without aborting the full PO run
 - provider configuration failures and invalid response shapes as typed translation-provider errors
@@ -427,6 +459,15 @@ For headless Linux CI or local headless validation of Kivy tests, use a virtual 
 xvfb-run -a python -m pytest
 ```
 
+CI must install this `src`-layout package before loading tests:
+
+```bash
+python -m pip install -e .
+```
+
+This prevents `tests/conftest.py` and Behave/test modules from depending on
+an undeclared `PYTHONPATH` value in clean runner environments.
+
 If the project later formalizes dedicated commands, update this file and the repository maps.
 If command changes also affect the normal contributor workflow, installation,
 or validation entrypoints, update `README.md` and `README_es.md` in the same
@@ -447,7 +488,9 @@ High-value targets:
 - CLI
 - report generation
 
-For non-trivial new or modified logic in this repository, the expected target remains at least 99% coverage for each relevant file unless a narrow documented exception is justified.
+For non-trivial new or modified logic in this repository, the expected target
+is 100% coverage for each relevant file unless a narrow documented exception
+is justified.
 
 Widget rendering internals are a lower priority than domain correctness and orchestration boundaries.
 
@@ -459,7 +502,8 @@ Unit test coverage is a mandatory quality gate.
 
 ### Minimum required coverage
 
-As a rule, unit tests must achieve **at least 99% coverage** for the code they are responsible for validating.
+As a rule, unit tests must achieve **100% coverage** for the code they are
+responsible for validating.
 
 This applies especially to:
 
@@ -471,7 +515,7 @@ This applies especially to:
 - CLI behavior
 - presentation orchestration / view-model logic
 
-### What “99% coverage” means in practice
+### What "100% coverage" means in practice
 
 Coverage is not just about line execution.
 Tests must also exercise meaningful behavioral branches, including:
@@ -491,7 +535,9 @@ Coverage must reflect real behavioral verification, not artificial execution.
 
 ### Exceptions
 
-If a specific area cannot reasonably reach 99% due to platform/runtime/UI constraints, that exception must be explicitly justified in the task output and should be limited to narrow UI/platform glue, not core logic.
+If a specific area cannot reasonably reach 100% due to platform/runtime/UI
+constraints, that exception must be explicitly justified in the task output
+and should be limited to narrow UI/platform glue, not core logic.
 
 ---
 
@@ -589,7 +635,8 @@ At minimum, tests must cover:
 - expected domain exceptions
 - regression cases for known bugs
 
-For unit-tested logic, the test suite must be sufficiently complete to support the repository’s minimum unit-test coverage target of **99%**.
+For unit-tested logic, the test suite must be sufficiently complete to support
+the repository's unit-test coverage target of **100%**.
 
 Do not add implementation first and “backfill” tests afterward except for purely mechanical refactors that do not change behavior
 ---

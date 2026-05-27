@@ -19,6 +19,7 @@ from polyglot_site_translator.domain.po_processing.models import (
 from polyglot_site_translator.infrastructure.po_files import (
     PolibPOCatalogRepository,
     _apply_entries_to_polib,
+    _build_family_key,
     _domain_msgstr_plural_from_polib,
     _entry_from_polib,
     _locale_from_filename,
@@ -153,6 +154,244 @@ def test_catalog_repository_discovers_sorted_files_by_family_and_locale(
         "plugin_b/messages",
         "plugin_b/messages",
     ]
+
+
+def test_catalog_repository_discovers_django_lc_messages_layout(
+    tmp_path: Path,
+) -> None:
+    """Verify catalog repository reads locale from Django LC_MESSAGES layout.
+
+    Args:
+        tmp_path:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    locale_root = tmp_path / "django_tables2" / "locale"
+    _write_po_file(locale_root / "es" / "LC_MESSAGES" / "django.po", [("next", "")])
+    _write_po_file(
+        locale_root / "es_AR" / "LC_MESSAGES" / "django.po", [("next", "Siguiente")]
+    )
+    repository = PolibPOCatalogRepository()
+
+    discovered = repository.discover_po_files(tmp_path)
+
+    assert [file_data.relative_path for file_data in discovered] == [
+        "django_tables2/locale/es/LC_MESSAGES/django.po",
+        "django_tables2/locale/es_AR/LC_MESSAGES/django.po",
+    ]
+    assert [file_data.locale for file_data in discovered] == ["es", "es_AR"]
+    assert [file_data.family_key for file_data in discovered] == [
+        "django_tables2/locale/LC_MESSAGES/django",
+        "django_tables2/locale/LC_MESSAGES/django",
+    ]
+
+
+def test_catalog_repository_discovers_flask_babel_lc_messages_layout(
+    tmp_path: Path,
+) -> None:
+    """Verify Flask-Babel translation catalogs use gettext locale layout.
+
+    Args:
+        tmp_path:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    translations_root = tmp_path / "flask_app" / "translations"
+    _write_po_file(
+        translations_root / "es" / "LC_MESSAGES" / "messages.po",
+        [("Save", "")],
+    )
+    _write_po_file(
+        translations_root / "pt_BR" / "LC_MESSAGES" / "messages.po",
+        [("Save", "Salvar")],
+    )
+    repository = PolibPOCatalogRepository()
+
+    discovered = repository.discover_po_files(tmp_path)
+
+    assert [file_data.locale for file_data in discovered] == ["es", "pt_BR"]
+    assert [file_data.family_key for file_data in discovered] == [
+        "flask_app/translations/LC_MESSAGES/messages",
+        "flask_app/translations/LC_MESSAGES/messages",
+    ]
+
+
+def test_catalog_repository_discovers_wordpress_language_pack_layouts(
+    tmp_path: Path,
+) -> None:
+    """Verify WordPress text-domain and locale-only catalog layouts.
+
+    Args:
+        tmp_path:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    plugin_root = tmp_path / "wp-content" / "languages" / "plugins"
+    theme_root = tmp_path / "wp-content" / "languages" / "themes"
+    _write_po_file(plugin_root / "shop-checkout-es_ES.po", [("Cart", "")])
+    _write_po_file(plugin_root / "shop-checkout-de_DE_formal.po", [("Cart", "")])
+    _write_po_file(theme_root / "es_ES.po", [("Previous", "")])
+    _write_po_file(theme_root / "de_DE_formal.po", [("Previous", "")])
+    repository = PolibPOCatalogRepository()
+
+    discovered = repository.discover_po_files(tmp_path)
+
+    assert [file_data.relative_path for file_data in discovered] == [
+        "wp-content/languages/plugins/shop-checkout-de_DE_formal.po",
+        "wp-content/languages/plugins/shop-checkout-es_ES.po",
+        "wp-content/languages/themes/de_DE_formal.po",
+        "wp-content/languages/themes/es_ES.po",
+    ]
+    assert [file_data.locale for file_data in discovered] == [
+        "de_DE_formal",
+        "es_ES",
+        "de_DE_formal",
+        "es_ES",
+    ]
+    assert [file_data.family_key for file_data in discovered] == [
+        "wp-content/languages/plugins/shop-checkout",
+        "wp-content/languages/plugins/shop-checkout",
+        "wp-content/languages/themes/messages",
+        "wp-content/languages/themes/messages",
+    ]
+
+
+def test_locale_from_filename_prefers_lc_messages_parent_locale() -> None:
+    """Verify LC_MESSAGES paths use their parent locale directory.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    path = Path("django_tables2/locale/es/LC_MESSAGES/django.po")
+
+    assert _locale_from_filename(path) == "es"
+
+
+@pytest.mark.parametrize(
+    ("path", "expected_locale"),
+    [
+        (Path("locale/es/LC_MESSAGES/django.po"), "es"),
+        (Path("translations/pt_BR/LC_MESSAGES/messages.po"), "pt_BR"),
+        (Path("languages/plugins/shop-checkout-es_ES.po"), "es_ES"),
+        (Path("languages/plugins/shop-checkout-de_DE_formal.po"), "de_DE_formal"),
+        (Path("languages/es_ES.po"), "es_ES"),
+        (Path("languages/pt-BR.po"), "pt-BR"),
+    ],
+)
+def test_locale_from_filename_supports_framework_catalog_layouts(
+    path: Path,
+    expected_locale: str,
+) -> None:
+    """Verify locale extraction for common framework catalog layouts.
+
+    Args:
+        path:
+            Value supplied to this callable.
+        expected_locale:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    assert _locale_from_filename(path) == expected_locale
+
+
+def test_locale_from_filename_keeps_legacy_stem_fallback() -> None:
+    """Verify unknown catalog stems keep the legacy stem fallback.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    assert _locale_from_filename(Path("locale/messages.po")) == "messages"
+
+
+def test_build_family_key_groups_lc_messages_variants() -> None:
+    """Verify LC_MESSAGES family keys omit the locale directory.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    family_key = _build_family_key(
+        Path("django_tables2/locale/es/LC_MESSAGES/django.po"),
+        "es",
+    )
+
+    assert family_key == "django_tables2/locale/LC_MESSAGES/django"
+
+
+@pytest.mark.parametrize(
+    ("relative_path", "locale", "expected_family"),
+    [
+        (
+            Path("translations/es/LC_MESSAGES/messages.po"),
+            "es",
+            "translations/LC_MESSAGES/messages",
+        ),
+        (
+            Path("languages/plugins/shop-checkout-es_ES.po"),
+            "es_ES",
+            "languages/plugins/shop-checkout",
+        ),
+        (
+            Path("languages/plugins/shop-checkout-de_DE_formal.po"),
+            "de_DE_formal",
+            "languages/plugins/shop-checkout",
+        ),
+        (
+            Path("languages/themes/es_ES.po"),
+            "es_ES",
+            "languages/themes/messages",
+        ),
+    ],
+)
+def test_build_family_key_groups_framework_catalog_variants(
+    relative_path: Path,
+    locale: str,
+    expected_family: str,
+) -> None:
+    """Verify family grouping for common framework catalog layouts.
+
+    Args:
+        relative_path:
+            Value supplied to this callable.
+        locale:
+            Value supplied to this callable.
+        expected_family:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    assert _build_family_key(relative_path, locale) == expected_family
+
+
+def test_build_family_key_keeps_legacy_suffix_fallback() -> None:
+    """Verify non-standard stems keep legacy suffix family behavior.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    assert _build_family_key(Path("locale/messages-custom.po"), "custom") == (
+        "locale/messages"
+    )
+    assert _build_family_key(Path("locale/messages.po"), "custom") == (
+        "locale/messages"
+    )
 
 
 def test_catalog_repository_wraps_workspace_scan_errors(
@@ -480,6 +719,32 @@ def test_apply_entries_to_polib_updates_only_matching_entries() -> None:
     assert _entry_from_polib(po_file[1]).msgstr == "Leave"
 
 
+def test_apply_entries_to_polib_preserves_fuzzy_flag_when_requested() -> None:
+    """Verify apply entries to polib can set the fuzzy flag.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    po_file = polib.POFile()
+    po_file.append(polib.POEntry(msgid="Save", msgstr=""))
+
+    _apply_entries_to_polib(
+        po_file,
+        (
+            POEntryData(
+                entry_id=POEntryId(context=None, msgid="Save", msgid_plural=None),
+                msgstr="Guardar",
+                msgstr_plural={},
+                is_fuzzy=True,
+            ),
+        ),
+    )
+
+    assert po_file[0].msgstr == "Guardar"
+    assert "fuzzy" in po_file[0].flags
+
+
 def _build_po_file_data(path: Path, workspace_root: Path) -> POFileData:
     """Handle build po file data.
 
@@ -517,6 +782,7 @@ def _write_po_file(path: Path, entries: list[tuple[str, str]]) -> None:
         value:
             Structured value returned by this callable.
     """
+    path.parent.mkdir(parents=True, exist_ok=True)
     po_file = polib.POFile()
     po_file.metadata = {"Language": _locale_from_filename(path)}
     for msgid, msgstr in entries:

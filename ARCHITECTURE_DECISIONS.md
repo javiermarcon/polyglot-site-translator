@@ -89,6 +89,60 @@ PO handling is useful across multiple frameworks and should not be tied to a sin
 
 ---
 
+## AD-005b: Framework-specific MO compilation behind shared contracts
+
+**Decision**
+Resolve MO compilation through framework-specific strategies after PO
+persistence. Django projects attempt `manage.py compilemessages` first, while
+other frameworks keep the shared repository compiler. If Django compilation
+fails, times out, or cannot start, the workflow falls back to the shared
+`polib` compiler.
+
+**Why**
+Django projects can require Django's own locale-domain and settings-aware
+compilation behavior. The shared PO workflow still has to support WordPress,
+Flask, and framework-agnostic workspaces, so the Django-specific behavior must
+stay behind an explicit strategy boundary instead of hardcoding subprocess
+rules into shared PO orchestration.
+
+**Implications**
+
+- `POProcessingService` resolves a compilation strategy from the site's
+  framework type after `.po` persistence.
+- Django `compilemessages` execution must use an argument-list subprocess,
+  explicit working directory, timeout, and concrete error handling.
+- The shared `polib` compiler remains the fallback and the default for
+  non-Django projects.
+- Tests must cover strategy selection, Django command invocation, and fallback.
+
+---
+
+## AD-005c: PO catalog layout normalization remains shared and data-driven
+
+**Decision**
+Normalize common gettext catalog path conventions in the shared PO repository
+instead of creating per-framework PO discovery services for the same file
+format.
+
+**Why**
+Django, Flask-Babel, and WordPress all store gettext PO files, but they encode
+locales differently: canonical gettext trees use
+`<locale>/LC_MESSAGES/<domain>.po`, WordPress language packs commonly use
+`text-domain-locale.po`, and some language-pack files are named only by locale.
+These conventions are PO catalog layout concerns, not UI behavior or separate
+framework extraction logic.
+
+**Implications**
+
+- `PolibPOCatalogRepository` owns locale extraction and family-key
+  normalization for supported PO filename/path conventions.
+- Framework adapters may still own framework detection, sync filters,
+  configuration parsing, and non-PO extraction rules.
+- Tests must cover Django, Flask-Babel, WordPress text-domain, and locale-only
+  PO layout variants through unit tests and the visible PO workflow.
+
+---
+
 ## AD-006: Use pluggable framework adapters
 
 **Decision**
@@ -448,3 +502,57 @@ is difficult to reason about and destabilizes performance.
 - Rendering helpers must avoid hidden IO.
 - Caching must remain explicit and testable.
 - Orchestration flows remain observable and independently testable.
+
+---
+
+## AD-020: Operational safety is an architectural constraint
+
+**Decision**
+Operationally risky behavior must be bounded, observable, cancellable when
+practical, and owned by explicit service or infrastructure boundaries.
+
+**Why**
+The repository performs filesystem traversal, remote synchronization, translation
+provider calls, SQLite persistence, PO processing, and Kivy UI orchestration.
+AI agents and contributors can easily introduce infinite loops, retry storms,
+hidden background tasks, or destructive automation unless those constraints are
+part of the architecture.
+
+**Implications**
+
+- Long-running workflows must expose progress or structured state.
+- Retries and polling must be bounded.
+- Destructive operations require explicit scoping and confirmation gates.
+- Infrastructure errors must be normalized before reaching presentation.
+- Tests must cover timeout, retry exhaustion, cancellation, and partial-failure
+  paths when relevant.
+- Documentation must identify new operationally risky entrypoints.
+
+---
+
+## AD-022: Entrypoint initialization and stateless-method quality gates
+
+**Decision**
+Apply configuration-sensitive runtime defaults inside explicit entrypoint
+factories before lazy imports, and validate production source for resumed
+imports after executable module statements and unclassified stateless methods.
+
+**Why**
+Import-time environment mutation is an implicit side effect and can force
+configuration before callers or tests can choose it. Instance-independent
+methods obscure ownership unless they are explicit helpers or deliberate
+contract overrides.
+
+**Implications**
+
+- Importing `polyglot_site_translator.app` does not mutate Kivy configuration.
+- `create_kivy_app()` applies its Kivy file-log default immediately before
+  lazily loading the Kivy application class.
+- Stateless helpers use `@staticmethod`; implementations retained as instance
+  contract methods use `@typing.override`.
+- Pre-commit runs the import-order regression guardrail and Ruff preview
+  `PLR6301` over all repository Python code.
+- Pylint is run repository-wide with all enabled checks, with Kivy runtime
+  event members (`bind` and `setter`) declared explicitly and global design
+  ceilings recorded in `pyproject.toml`; duplication remains enabled so common
+  ownership must be extracted rather than waived.

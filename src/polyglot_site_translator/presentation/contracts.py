@@ -40,7 +40,13 @@ class ProjectCatalogService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
     def get_project_detail(self, project_id: str) -> ProjectDetailViewModel:
         """Return project detail data for the selected project.
@@ -54,7 +60,13 @@ class ProjectCatalogService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
 
 class ProjectWorkflowService(Protocol):
@@ -82,7 +94,13 @@ class ProjectWorkflowService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
     def start_sync_to_remote(
         self,
@@ -102,7 +120,13 @@ class ProjectWorkflowService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
     def trust_remote_host_key(
         self, project_id: str
@@ -118,7 +142,13 @@ class ProjectWorkflowService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
     def start_audit(self, project_id: str) -> AuditSummaryViewModel:
         """Start an audit workflow for a project.
@@ -132,7 +162,13 @@ class ProjectWorkflowService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
     def start_po_processing(
         self,
@@ -155,7 +191,13 @@ class ProjectWorkflowService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
 
 class SettingsService(Protocol):
@@ -175,7 +217,13 @@ class SettingsService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
     def save_settings(
         self, app_settings: AppSettingsViewModel
@@ -191,7 +239,13 @@ class SettingsService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
     def reset_settings(self) -> SettingsStateViewModel:
         """Restore frontend settings defaults.
@@ -203,7 +257,13 @@ class SettingsService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
 
 class ProjectRegistryManagementService(Protocol):
@@ -223,7 +283,13 @@ class ProjectRegistryManagementService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
     def build_edit_project_editor(self, project_id: str) -> ProjectEditorStateViewModel:
         """Return the initial project editor state for edit flows.
@@ -237,7 +303,13 @@ class ProjectRegistryManagementService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
     def create_project(self, editor: SiteEditorViewModel) -> ProjectDetailViewModel:
         """Create a new project registry record and return its detail view.
@@ -251,7 +323,13 @@ class ProjectRegistryManagementService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
     def update_project(
         self,
@@ -271,7 +349,13 @@ class ProjectRegistryManagementService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
     def test_remote_connection(
         self,
@@ -288,7 +372,13 @@ class ProjectRegistryManagementService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
     def preview_project_editor(
         self,
@@ -309,7 +399,13 @@ class ProjectRegistryManagementService(Protocol):
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
         """
+        raise NotImplementedError
 
 
 @dataclass(frozen=True)

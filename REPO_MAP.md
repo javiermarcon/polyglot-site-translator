@@ -6,6 +6,29 @@ This repository hosts a Kivy-based application for translation auditing, source 
 
 ---
 
+## Operational safety ownership
+
+Operationally risky workflows must be easy to locate in the repository.
+
+Relevant workflow owners:
+
+- remote/session providers live under infrastructure remote-connection modules
+- local workspace traversal and writes live under infrastructure sync modules
+- sync orchestration lives under service modules
+- PO processing orchestration lives under service/domain modules
+- UI progress and rendering live under presentation modules
+
+Test-support boundaries:
+
+- dangerous workflow doubles, fakes, fixtures, and stubs must remain under
+  tests, tests/support, features/steps, or equivalent test-only locations
+- production runtime packages under src must not retain fake implementations
+  once real workflows exist
+
+Repository maps must be updated when a new operationally risky entrypoint is
+added, including long-running tasks, background workflows, sync providers,
+destructive maintenance scripts, or new external integrations.
+
 ## Expected top-level structure
 
 This map describes the intended repository layout.
@@ -26,6 +49,8 @@ Update it whenever the structure changes.
   Canonical dependency declaration directory.
   Runtime dependencies belong in `requirements/base.txt`.
   Dev/test-only dependencies belong in `requirements/dev.txt`.
+  Optional Django compilemessages support is declared in
+  `requirements/django.txt`.
   New third-party dependencies must not be introduced outside this strategy.
 
 - `.github/`
@@ -74,7 +99,9 @@ Possible areas under `src/`:
 Current frontend base:
 
 - `polyglot_site_translator/app.py`
-  Public Kivy app factory plus safe Kivy runtime defaults applied before importing Kivy-heavy modules.
+  Public Kivy app factory; factory execution applies safe Kivy runtime
+  defaults before lazily importing Kivy-heavy modules, without import-time
+  configuration mutation.
 
 - `polyglot_site_translator/__main__.py`
   Executable GUI module.
@@ -116,6 +143,8 @@ Current frontend base:
   Typed framework-detection contracts, result models, and explicit ambiguity errors.
 
 - `polyglot_site_translator/domain/site_registry/`
+  Typed records, errors, locale handling, and mandatory text validation shared
+  by registry and remote-configuration application services.
   Typed site registry models, repository contracts, and explicit domain errors.
 
 - `polyglot_site_translator/adapters/`
@@ -142,8 +171,17 @@ Current frontend base:
 - `polyglot_site_translator/services/po_processing.py`
   Shared PO workflow orchestration for discovery, locale-family grouping, translation-memory reuse across families, optional persistent translation-cache reuse, cross-variant synchronization, optional external translation, optional `only_fuzzy`, optional `dry-run` / `stats-only` execution, optional inconsistency reporting, controlled `.mo` compilation with per-file failure collection, and legacy-equivalent processing metrics such as fuzzy counts, initial-sync completions, reused-from-other-variant counts, sync-only skips, and variant-difference details.
 
+- `polyglot_site_translator/infrastructure/po_compilation.py`
+  Framework-aware PO-to-MO compilation strategies. The default strategy delegates
+  to the shared repository compiler, while Django projects first execute
+  `manage.py compilemessages` through a bounded argument-list subprocess and
+  fall back to the shared `polib` compiler if the Django command cannot
+  complete.
+
 - `polyglot_site_translator/infrastructure/po_files.py`
-  Real PO repository based on `polib` for reading/writing project PO catalogs and compiling sibling `.mo` files.
+  Real PO repository based on `polib` for reading/writing project PO catalogs,
+  normalizing suffix-based, gettext `LC_MESSAGES`, WordPress text-domain, and
+  locale-only PO layouts, and compiling sibling `.mo` files.
 
 - `polyglot_site_translator/infrastructure/po_translation_cache_shelve.py`
   Persistent translation-cache adapter backed by the Python standard-library `shelve` store, isolated behind the shared PO translation-cache contract.
@@ -178,7 +216,7 @@ Current frontend base:
 - `polyglot_site_translator/presentation/frontend_shell.py`
   Navigation menu state, settings editing, project editor orchestration, project-editor preview refreshes, sync background execution state, route-safe CRUD wiring, and visible surfacing of recoverable unhandled runtime failures independent from Kivy rendering.
 
-- `polyglot_site_translator/presentation/fakes.py`
+- `polyglot_site_translator/presentation/runtime_wiring.py`
   Default runtime wiring for the real TOML + SQLite-backed frontend services. This module must not keep fake bundles for workflows that already have production implementations.
 
 - `tests/support/frontend_doubles.py`
@@ -311,7 +349,19 @@ Current frontend coverage:
 - `features/presentation/sync_filters.feature`
 - `features/presentation/po_processing.feature`
 - `features/steps/po_processing_steps.py`
+- `features/steps/decorators.py`
+  Typed adapters around Behave's runtime-provided step decorators, shared by
+  all BDD step modules.
+- `features/steps/resources.py`
+  Scenario-scoped temporary-directory creation with explicit Behave cleanup
+  registration.
 - `tests/unit/services/test_po_processing_service.py`
+- `tests/unit/test_source_quality_guardrails.py`
+  Regression coverage for source import ordering that is intentionally
+  stricter than the default linter configuration.
+- `.pre-commit-config.yaml` and `.github/workflows/ci.yml`
+  Repository-wide quality entrypoints, including Ruff/mypy validation and
+  full Pylint analysis across `src`, `tests`, and BDD steps.
 
 If UI tests are added, they should remain isolated and clearly labeled.
 

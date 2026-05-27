@@ -139,42 +139,39 @@ class _BlockingWorkflowService:
             error_code=None,
         )
 
-    def start_audit(self, project_id: str) -> AuditSummaryViewModel:
-        """Handle start audit.
+    @staticmethod
+    def start_audit(project_id: str) -> AuditSummaryViewModel:
+        """Return seeded audit output for the blocking-workflow test double.
 
         Args:
-            self:
-                Value supplied to this callable.
             project_id:
-                Value supplied to this callable.
+                Selected project identifier delegated to seeded services.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            AuditSummaryViewModel:
+                Seeded audit summary for the selected project.
         """
         return build_seeded_services().workflows.start_audit(project_id)
 
+    @staticmethod
     def start_po_processing(
-        self,
         project_id: str,
         request: TranslationWorkflowRequestViewModel | None = None,
         progress_callback: Callable[[POProcessingProgress], None] | None = None,
     ) -> POProcessingSummaryViewModel:
-        """Handle start po processing.
+        """Return seeded PO-processing output for the workflow test double.
 
         Args:
-            self:
-                Value supplied to this callable.
             project_id:
-                Value supplied to this callable.
+                Selected project identifier delegated to seeded services.
             request:
-                Value supplied to this callable.
+                Optional translation request forwarded to the seeded workflow.
             progress_callback:
-                Value supplied to this callable.
+                Optional observer forwarded to the seeded workflow.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            POProcessingSummaryViewModel:
+                Seeded PO-processing summary for the request.
         """
         return build_seeded_services().workflows.start_po_processing(
             project_id,
@@ -732,25 +729,24 @@ class _FailingConnectionTestRegistry(InMemoryProjectRegistryManagementService):
         None: This type does not declare class-level attributes.
     """
 
+    @staticmethod
     def test_remote_connection(
-        self,
         editor: SiteEditorViewModel,
     ) -> RemoteConnectionTestResultViewModel:
-        """Verify remote connection.
+        """Reject connection testing with a controlled validation error.
 
         Args:
-            self:
-                Value supplied to this callable.
             editor:
-                Value supplied to this callable.
+                Draft supplied by the presentation shell and intentionally
+                rejected for this failure-path test.
 
         Returns:
-            value:
-                Structured value returned by this callable.
+            RemoteConnectionTestResultViewModel:
+                This method does not return successfully.
 
         Raises:
             ControlledServiceError:
-                Raised when this callable hits the corresponding error path.
+                Raised for every draft to exercise surfaced validation errors.
         """
         msg = "Remote connection draft is invalid."
         raise ControlledServiceError(msg)
@@ -1258,14 +1254,14 @@ def test_trust_project_editor_remote_host_key_reruns_test_without_host_verificat
         site_id=None,
         name="Site",
         framework_type="wordpress",
-        local_path="/tmp/x",
+        local_path="/workspace/x",
         default_locale="en_US",
         connection_type="sftp",
         remote_host="localhost",
         remote_port="22",
         remote_username="u",
         remote_password="p",
-        remote_path="/tmp",
+        remote_path="/remote",
         is_active=True,
         remote_verify_host=True,
     )

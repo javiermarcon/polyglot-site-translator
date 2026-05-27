@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TypeVar, cast
 
-import behave as behave_module  # type: ignore[import-untyped]
-
+from features.steps.decorators import given, then, when
 from polyglot_site_translator.adapters.framework_registry import (
     FrameworkAdapterRegistry,
 )
@@ -27,14 +24,6 @@ from polyglot_site_translator.domain.sync.scope import (
 from polyglot_site_translator.services.framework_sync_scope import (
     FrameworkSyncScopeService,
 )
-
-StepFunction = TypeVar("StepFunction", bound=Callable[..., object])
-
-given = cast(
-    Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.given
-)
-when = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.when)
-then = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.then)
 
 
 @dataclass
@@ -385,5 +374,5 @@ def step_then_scope_has_no_filters(context: object) -> None:
     if resolved_scope is None:
         msg = "The sync scope must be resolved before asserting its filters."
         raise AssertionError(msg)
-    if resolved_scope.filters != ():
+    if resolved_scope.filters:
         raise AssertionError

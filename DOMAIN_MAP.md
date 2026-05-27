@@ -6,6 +6,35 @@ This document maps the main functional domains of the repository and their bound
 
 ---
 
+## Operational domain ownership rules
+
+Operational side effects must be owned by the correct domain.
+
+Allowed:
+
+- service orchestration through typed contracts
+- infrastructure execution through explicit adapters/providers
+- normalized workflow results
+- explicit adapter contracts
+
+Forbidden:
+
+- presentation-driven destructive mutation
+- direct infrastructure coupling between unrelated domains
+- duplicated retry, timeout, pagination, or traversal policies across domains
+- hidden side effects triggered by simple state rendering
+
+Domain-specific ownership:
+
+- Remote connections own transport/session operations and network failure
+  normalization.
+- Synchronization owns bounded traversal, upload/download orchestration, and
+  partial-failure reporting.
+- Shared translation services own PO workflow iteration, translation-provider
+  coordination, and cache usage.
+- Presentation owns rendering, user intent, progress display, and controlled
+  workflow triggering.
+
 ## Domain 1: Site registry
 
 ### Responsibility
@@ -21,6 +50,7 @@ Manage the local record of sites or projects known to the application.
 - persisted per-project sync-mode preference for adapter-filtered vs full remote sync
 - persisted project-specific sync rule overrides layered on top of adapter defaults
 - encrypted remote password persistence
+- mandatory text validation shared by registry and remote-configuration services
 - preferred locales
 - persisted per-project `.mo` compilation preference
 - persisted per-project external-translator preference
@@ -87,6 +117,10 @@ Handle reusable localization and translation logic.
 - `.po` discovery
 - locale extraction
 - family grouping
+- gettext `LC_MESSAGES` package layout normalization for domains such as
+  Django's `django.po` and Flask-Babel's `messages.po`
+- WordPress language-pack filename normalization for text-domain locale
+  suffixes and locale-only PO filenames
 - translation synchronization
 - translation reuse
 - optional translation provider use
@@ -96,11 +130,14 @@ Handle reusable localization and translation logic.
 - optional `dry-run`
 - optional `stats-only`
 - optional inconsistency reporting
+- framework-specific MO compilation strategy selection after PO persistence,
+  including Django `manage.py compilemessages` with shared compiler fallback
 
 Current implemented slice:
 
 - recursive workspace discovery of `.po` files
-- grouping by family key and locale suffix
+- grouping by family key, locale suffix, canonical gettext locale directory,
+  and locale-only catalog filename
 - exact locale-list selection with normalized comma-separated persistence
 - base-language expansion when only one locale is configured
 - synchronization of missing singular and plural entries between locale variants
@@ -109,6 +146,8 @@ Current implemented slice:
 - optional persistent translation cache resolved from general settings and project/run toggles
 - per-run override of external-translator usage, `only_fuzzy`, and execution modes from the presentation workflow
 - sibling `.mo` compilation after persisted `.po` updates when enabled by the effective project/run preference
+- Django projects try `manage.py compilemessages` for MO compilation and then
+  fall back to the shared `polib` compiler if that command cannot complete
 - typed processing summary for presentation workflows, including legacy-equivalent metrics for found/processed families, total/missing/fuzzy entries, initial-sync completions, reused-from-other-variant counts, cache-hit/provider counters, sync-only skips, variant-difference details, files written, and per-file MO compilation failures
 
 ### Excludes

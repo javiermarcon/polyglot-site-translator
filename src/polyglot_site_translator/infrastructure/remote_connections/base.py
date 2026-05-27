@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from itertools import islice
 
 from polyglot_site_translator.domain.remote_connections.contracts import (
@@ -20,6 +20,8 @@ from polyglot_site_translator.domain.remote_connections.models import (
 from polyglot_site_translator.domain.sync.models import (
     RemoteSyncFile,
     SyncProgressCallback,
+    SyncProgressEvent,
+    SyncProgressStage,
 )
 
 
@@ -105,6 +107,334 @@ class RemoteConnectionUploadError(RemoteConnectionOperationError):
     Attributes:
         None: This type does not declare class-level attributes.
     """
+
+
+def normalize_common_transport_failure(
+    error: BaseException,
+    *,
+    default_code: str,
+    authentication_patterns: Sequence[str],
+) -> tuple[str, str]:
+    """Normalize transport errors shared by FTP and SSH providers.
+
+    Args:
+        error:
+            Transport exception raised by the concrete client.
+        default_code:
+            Error code used when no common classification matches.
+        authentication_patterns:
+            Protocol-specific authentication messages to classify uniformly.
+
+    Returns:
+        tuple[str, str]:
+            Pair containing a usable error message and its common structured
+            code. Protocol-specific callers may refine the default code.
+    """
+    error_message = str(error).strip() or default_code.replace("_", " ")
+    normalized_message = error_message.lower()
+    common_patterns = (
+        (
+            "dns_resolution_failed",
+            (
+                "temporary failure in name resolution",
+                "name or service not known",
+                "nodename nor servname provided",
+                "getaddrinfo failed",
+            ),
+        ),
+        ("connection_timeout", ("timed out", "timeout")),
+        ("connection_refused", ("connection refused", "actively refused")),
+        ("authentication_failed", authentication_patterns),
+    )
+    for error_code, patterns in common_patterns:
+        if any(pattern in normalized_message for pattern in patterns):
+            return error_message, error_code
+    return error_message, default_code
+
+
+def build_connection_test_result(
+    config: RemoteConnectionConfigInput,
+    *,
+    success: bool,
+    message: str,
+    error_code: str | None = None,
+) -> RemoteConnectionTestResult:
+    """Build a transport-independent remote connection test result.
+
+    Args:
+        config:
+            Operator-supplied remote endpoint fields used in the probe.
+        success:
+            Whether the provider completed its connection probe.
+        message:
+            Operator-facing result detail.
+        error_code:
+            Structured failure code, or ``None`` for a successful probe.
+
+    Returns:
+        RemoteConnectionTestResult:
+            Uniform connection-test result shared by transport providers.
+    """
+    return RemoteConnectionTestResult(
+        success=success,
+        connection_type=config.connection_type,
+        host=config.host,
+        port=config.port,
+        message=message,
+        error_code=error_code,
+    )
+
+
+def format_connection_test_error(
+    *,
+    config: RemoteConnectionConfigInput,
+    transport_label: str,
+    error: RemoteConnectionOperationError,
+) -> str:
+    """Format a provider connection-probe failure consistently.
+
+    Args:
+        config:
+            Operator-supplied remote endpoint fields used in the probe.
+        transport_label:
+            Human-readable transport name such as ``FTP`` or ``SSH``.
+        error:
+            Structured provider error including its stable failure code.
+
+    Returns:
+        str:
+            Operator-facing message containing endpoint and failure detail.
+    """
+    return (
+        f"{transport_label} connection test failed for {config.connection_type} "
+        f"{config.host}:{config.port} at remote path '{config.remote_path}'. "
+        f"Cause ({error.error_code}): {error}"
+    )
+
+
+def build_failed_connection_test_result(
+    config: RemoteConnectionConfigInput,
+    transport_label: str,
+    error: RemoteConnectionOperationError,
+) -> RemoteConnectionTestResult:
+    """Build a failed connection probe result from a provider error.
+
+    Args:
+        config:
+            Operator-supplied remote endpoint fields used in the probe.
+        transport_label:
+            Human-readable transport name.
+        error:
+            Structured provider failure.
+
+    Returns:
+        RemoteConnectionTestResult:
+            Failure result with formatted diagnostic and stable error code.
+    """
+    return build_connection_test_result(
+        config,
+        success=False,
+        message=format_connection_test_error(
+            config=config,
+            transport_label=transport_label,
+            error=error,
+        ),
+        error_code=error.error_code,
+    )
+
+
+def emit_transport_progress(
+    progress_callback: SyncProgressCallback | None,
+    *,
+    stage: SyncProgressStage,
+    message: str,
+    command_text: str,
+) -> None:
+    """Publish one transport progress event when observation is enabled.
+
+    Args:
+        progress_callback:
+            Optional observer for synchronization progress.
+        stage:
+            Current lifecycle stage for the reported operation.
+        message:
+            Human-readable operation description.
+        command_text:
+            Sanitized transport command summary.
+
+    Returns:
+        None.
+    """
+    if progress_callback is not None:
+        progress_callback(
+            SyncProgressEvent(
+                stage=stage,
+                message=message,
+                command_text=command_text,
+            )
+        )
+
+
+def report_remote_download(
+    progress_callback: SyncProgressCallback | None,
+    transport_label: str,
+    command: str,
+    remote_path: str,
+) -> None:
+    """Report the start of a provider download operation.
+
+    Args:
+        progress_callback:
+            Optional observer for synchronization progress.
+        transport_label:
+            Short protocol label rendered in the command log.
+        command:
+            Protocol-specific download command name.
+        remote_path:
+            Remote file that will be downloaded.
+
+    Returns:
+        None.
+    """
+    emit_transport_progress(
+        progress_callback,
+        stage=SyncProgressStage.DOWNLOADING_FILE,
+        message=f"Downloading remote file {remote_path}.",
+        command_text=f"{transport_label} {command} {remote_path}",
+    )
+
+
+def report_remote_connect(
+    progress_callback: SyncProgressCallback | None,
+    transport_label: str,
+    host: str,
+    port: int,
+) -> None:
+    """Report connection establishment for a reusable remote session.
+
+    Args:
+        progress_callback:
+            Optional observer for synchronization progress.
+        transport_label:
+            Short protocol label rendered in the command log.
+        host:
+            Remote server hostname.
+        port:
+            Remote server port.
+
+    Returns:
+        None.
+    """
+    endpoint = f"{host}:{port}"
+    emit_transport_progress(
+        progress_callback,
+        stage=SyncProgressStage.LISTING_REMOTE,
+        message=f"Connecting to {endpoint} for remote sync.",
+        command_text=f"{transport_label} CONNECT {endpoint}",
+    )
+
+
+def report_remote_upload(
+    progress_callback: SyncProgressCallback | None,
+    transport_label: str,
+    command: str,
+    remote_path: str,
+) -> None:
+    """Report the start of a provider upload operation.
+
+    Args:
+        progress_callback:
+            Optional observer for synchronization progress.
+        transport_label:
+            Short protocol label rendered in the command log.
+        command:
+            Protocol-specific upload command name.
+        remote_path:
+            Remote file that will receive uploaded bytes.
+
+    Returns:
+        None.
+    """
+    emit_transport_progress(
+        progress_callback,
+        stage=SyncProgressStage.UPLOADING_FILE,
+        message=f"Uploading local file into {remote_path}.",
+        command_text=f"{transport_label} {command} {remote_path}",
+    )
+
+
+def report_remote_directory_creation(
+    progress_callback: SyncProgressCallback | None,
+    transport_label: str,
+    current_path: str,
+) -> None:
+    """Report creation of a missing directory segment.
+
+    Args:
+        progress_callback:
+            Optional observer for synchronization progress.
+        transport_label:
+            Short protocol label rendered in the command log.
+        current_path:
+            Directory segment being created.
+
+    Returns:
+        None.
+    """
+    emit_transport_progress(
+        progress_callback,
+        stage=SyncProgressStage.PREPARING_REMOTE,
+        message=f"Creating remote directory {current_path}.",
+        command_text=f"{transport_label} MKDIR {current_path}",
+    )
+
+
+def report_remote_listing(
+    progress_callback: SyncProgressCallback | None,
+    transport_label: str,
+    command: str,
+    current_path: str,
+) -> None:
+    """Report traversal of one remote directory.
+
+    Args:
+        progress_callback:
+            Optional observer for synchronization progress.
+        transport_label:
+            Short protocol label rendered in the command log.
+        command:
+            Protocol-specific directory-listing command name.
+        current_path:
+            Remote directory being inspected.
+
+    Returns:
+        None.
+    """
+    emit_transport_progress(
+        progress_callback,
+        stage=SyncProgressStage.LISTING_REMOTE,
+        message=f"Listing remote directory {current_path}.",
+        command_text=f"{transport_label} {command} {current_path}",
+    )
+
+
+def remote_directory_segments(remote_path: str) -> tuple[str, ...]:
+    """Return cumulative POSIX directory segments for remote creation.
+
+    Args:
+        remote_path:
+            Normalized or unnormalized absolute remote directory path.
+
+    Returns:
+        tuple[str, ...]:
+            Absolute cumulative directory paths, excluding the root itself.
+    """
+    segments: list[str] = []
+    current_path = ""
+    for segment in (part for part in remote_path.split("/") if part):
+        current_path = f"{current_path}/{segment}" if current_path else f"/{segment}"
+        segments.append(current_path)
+    return tuple(segments)
 
 
 class BaseRemoteConnectionSession(ABC):
@@ -310,9 +640,8 @@ class BaseRemoteConnectionSession(ABC):
                     continue
                 self._state = RemoteConnectionSessionState.FAILED
                 raise
-            else:
-                self._state = RemoteConnectionSessionState.OPEN
-                return
+            self._state = RemoteConnectionSessionState.OPEN
+            return
 
     @staticmethod
     def _should_retry_connect(error: RemoteConnectionOperationError) -> bool:

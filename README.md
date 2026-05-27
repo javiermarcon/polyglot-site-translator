@@ -51,7 +51,7 @@ The repository is in an early but functional stage. It currently includes:
 - typed sync results with file counts and stable error codes
 - background sync execution from Project Detail with a dedicated progress
   window and bounded operation log
-- automatic migration of legacy `ftp_*` columns into related remote connection
+- automatic migration of older `ftp_*` columns into related remote connection
   records
 - a real framework-detection adapter registry
 - effective WordPress, Django, and Flask detection from `local_path`
@@ -59,12 +59,20 @@ The repository is in an early but functional stage. It currently includes:
 - a real PO translation workflow with `.po` discovery, family grouping,
   reuse across files/families, optional persistent translation cache, optional
   external translation, and `.mo` compilation
+- PO discovery supports Django/gettext package catalogs such as
+  `locale/es/LC_MESSAGES/django.po`, Flask-Babel catalogs such as
+  `translations/es/LC_MESSAGES/messages.po`, WordPress text-domain language
+  packs such as `shop-checkout-es_ES.po`, and locale-only PO files such as
+  `es_ES.po`
+- framework-aware `.mo` compilation: Django projects try
+  `manage.py compilemessages` first and fall back to the shared `polib`
+  compiler if that command fails
 - a `Translate` action with a pre-run popup for locale and per-run option
   overrides
 - progress based on completed gettext entries
 - traceable PO progress with current file and current `msgid`
 - gettext identity support through `msgctxt`, `msgid`, and `msgid_plural`
-- PO processing summaries equivalent to the legacy `ProcessStats` metrics
+- PO processing summaries aligned with the previous `ProcessStats` metrics
 - explicit skipping of hashtag-like slug tokens before external translation
 - typed controlled failures for framework detection, sync scope, persisted
   settings, remote providers, corrupted SQLite secrets, and PO translation
@@ -150,6 +158,8 @@ Current important modules:
   language, and dynamic language options
 - `presentation/locale/`: packaged `.po` and `.mo` UI catalogs
 - `presentation/frontend_shell.py`: navigation and state orchestration
+- `presentation/runtime_wiring.py`: default real runtime service wiring for
+  the graphical entrypoint (TOML settings + SQLite site registry)
 - `presentation/site_registry_services.py`: adapter between real services and
   UI-facing project workflows
 - `presentation/kivy/`: app, screens, widgets, design tokens, and theme
@@ -176,7 +186,8 @@ The frontend includes:
 - a `Test Connection` action resolved through services
 - bidirectional sync summary screens and progress popup
 - audit preview backed by framework detection
-- real PO processing summary and pre-run `Translate` popup
+- real PO processing summary and pre-run `Translate` popup; Django projects
+  use Django's `compilemessages` command for `.mo` compilation when possible
 - general Settings with TOML persistence and translation defaults
 - a dynamic `UI Language` selector backed by packaged gettext catalogs
 
@@ -241,6 +252,23 @@ python -m pip install -r requirements/dev.txt
 ```
 
 Kivy may require OS-level graphical dependencies depending on your platform.
+Install the repository package before running its tests because it uses a
+`src` layout:
+
+```bash
+python -m pip install -e .
+```
+
+For Django projects that should compile MO files through
+`manage.py compilemessages` from this application's virtual environment,
+install the optional Django dependency set:
+
+```bash
+python -m pip install -r requirements/django.txt
+```
+
+If Django is not installed or `compilemessages` fails, the workflow logs the
+captured subprocess reason and falls back to the shared `polib` compiler.
 
 ## Running The App
 
@@ -251,7 +279,9 @@ From the repository root:
 ```
 
 The graphical entrypoint uses real TOML settings and SQLite-backed
-`site_registry` services by default.
+`site_registry` services by default. Importing the public app factory has no
+configuration side effects; `create_kivy_app()` applies the safe Kivy file-log
+default immediately before it lazily loads the Kivy runtime.
 
 General settings are stored in `settings.toml` under the user config directory.
 For development or tests, override that directory with:
@@ -284,11 +314,23 @@ Recommended commands:
 ```bash
 .venv/bin/python -m ruff check .
 .venv/bin/python -m ruff format --check .
-.venv/bin/python -m mypy src tests features/steps
+.venv/bin/python -m ruff check --preview --select PLR6301 .
+.venv/bin/python -m pylint --generated-members=bind,setter src tests features/steps
+.venv/bin/mypy .
 .venv/bin/python tests/run_docstring_audit.py
 .venv/bin/python -m pytest
-.venv/bin/python -m behave features/presentation/frontend_shell.feature features/presentation/settings.feature features/presentation/site_registry.feature features/presentation/framework_detection.feature features/presentation/remote_connections.feature features/presentation/sync.feature features/presentation/sync_filters.feature features/presentation/po_processing.feature
+.venv/bin/coverage run -m pytest
+.venv/bin/coverage report
+.venv/bin/coverage html
+.venv/bin/behave
+.venv/bin/pre-commit run --all-files
 ```
+
+Pylint analyzes production, test, and BDD code with its checks enabled.
+`bind` and `setter` are declared as runtime-provided Kivy members so widget
+event wiring is analyzed without suppressing unrelated diagnostics.
+Repository-wide design ceilings are declared in `pyproject.toml`; duplicate
+code remains an enforced Pylint failure requiring shared ownership.
 
 The repository follows mandatory BDD + TDD for non-trivial work:
 
@@ -319,6 +361,9 @@ When changing user-visible behavior, update both `README.md` and
 - expose public observation APIs instead of accessing protected members across
   class boundaries
 - avoid mutable global runtime state
+- do not resume imports after module-level runtime initialization
+- declare stateless methods with `@staticmethod` or intentional inherited
+  contract implementations with `@typing.override`
 - keep PEP8, PEP257, PEP484, Ruff, mypy, tests, and docstring audit green
 
 ## License

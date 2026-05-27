@@ -73,6 +73,10 @@ If CLI, service entrypoints, UI navigation entrypoints, or adapter registration 
 - update docs
 - update `CODEBASE_ENTRYPOINTS.md`
 
+Runtime entrypoint modules must not mutate process configuration during import
+and then resume runtime imports. A public factory may apply documented defaults
+before lazily loading configuration-sensitive runtime modules.
+
 ### 10. Do not bypass the presentation shell from Kivy screens
 
 Screens and widgets must use the presentation shell or another explicit presentation boundary for:
@@ -85,6 +89,100 @@ Screens and widgets must use the presentation shell or another explicit presenta
 Do not call repositories, FTP clients, scanners, PO processors, or adapter internals directly from Kivy widgets.
 
 ---
+
+## Operational Safety Guardrails
+
+### Loop and retry safety
+
+Forbidden:
+
+- `while True` without explicit bounded exit conditions
+- infinite polling loops
+- unbounded recursive retry flows
+- retry loops without maximum retry limits
+- loops that depend on external state without timeout protection
+- background loops without cancellation handling
+- busy-wait loops
+- recursive workflows without explicit depth protection
+
+Rules:
+
+- all retry flows must define explicit retry limits
+- polling flows must define timeout, backoff, and cancellation behavior
+- long-running loops must expose progress visibility
+- daemon/background loops must support graceful shutdown
+- recursive workflows must define maximum depth or termination guarantees
+
+### Resource consumption safety
+
+Forbidden:
+
+- loading unbounded datasets fully into memory
+- unbounded filesystem traversal
+- unbounded remote pagination
+- reading entire large files when streaming is practical
+- repeated expensive IO inside loops when batching is possible
+
+Rules:
+
+- prefer streaming and incremental processing
+- batch expensive operations
+- document intentionally large materializations
+- define chunk sizes for large workflows
+- keep expensive operations visible in orchestration layers
+
+### Concurrency and async safety
+
+Forbidden:
+
+- fire-and-forget tasks without observability
+- orphaned asyncio tasks
+- hidden thread spawning
+- shared mutable cross-workflow state
+- async workflows without cancellation or timeout handling
+
+Rules:
+
+- background tasks must emit observable failures
+- concurrent state mutation must remain explicit
+- retries must preserve idempotency
+- task/session lifecycle must be visible and testable
+
+### Destructive operation safety
+
+Forbidden without explicit human confirmation:
+
+- recursive deletion operations
+- destructive migrations
+- bulk filesystem deletion
+- irreversible data transformations
+- mass update/delete operations without filters
+- bucket-wide or remote-tree-wide object deletion
+- automatic schema drops
+- force-push or history-rewrite workflows
+
+Rules:
+
+- destructive workflows must support dry-run mode when feasible
+- destructive scripts must log affected targets before execution
+- irreversible operations must remain explicit and reviewable
+- destructive operations must be covered by targeted tests when practical
+
+### Hidden IO safety
+
+Forbidden:
+
+- filesystem traversal inside simple property accessors
+- implicit SQLite access during rendering
+- remote provider access during UI rendering
+- implicit PO parsing inside view-model getters
+- hidden network calls during widget refresh
+
+Rules:
+
+- expensive operations must remain explicit
+- orchestration layers own expensive workflows
+- UI rendering must consume prepared state
 
 ## Documentation guardrails
 
@@ -150,6 +248,10 @@ Update both:
 - No hardcoded temporary filesystem paths in tests or BDD steps
 - No protected-member access across class boundaries
 - No mutable global runtime state for presentation or service behavior
+- No executable module-level initialization between runtime imports
+- No instance-independent production methods left unclassified: use
+  `@staticmethod` for stateless helpers and `@typing.override` for inherited
+  instance contracts
 - No unguarded `next()` calls without a fallback or explicit failure path
 - No untyped public APIs without justification
 - No undocumented APIs or behaviorally significant helpers, public or private, without
@@ -171,6 +273,8 @@ Before concluding a non-trivial change, verify:
 - tests exist for the changed behavior
 - code remains type-checkable
 - code and docs still satisfy PEP8, PEP257, PEP484, Ruff, and mypy expectations explicitly
+- full Pylint validation still passes across source, tests, and BDD steps
+  without per-file exclusions or disabled diagnostic classes
 - the UI layer did not absorb infrastructure concerns
 - framework-specific rules remain isolated behind adapters/plugins
 

@@ -10,17 +10,16 @@ import re
 
 from polyglot_site_translator.domain.po_processing.contracts import (
     POCatalogRepository,
+    POCompilationStrategyResolver,
     POTranslationCache,
     POTranslationCacheFactory,
     POTranslationProvider,
 )
 from polyglot_site_translator.domain.po_processing.errors import (
     POProcessingCacheError,
-    POProcessingCompilationError,
     POProcessingTranslationError,
 )
 from polyglot_site_translator.domain.po_processing.models import (
-    POCompilationFailure,
     POEntryData,
     POEntryId,
     POFileData,
@@ -33,6 +32,9 @@ from polyglot_site_translator.domain.site_registry.locales import (
     parse_default_locale_list,
 )
 from polyglot_site_translator.domain.site_registry.models import RegisteredSite
+from polyglot_site_translator.infrastructure.po_compilation import (
+    FrameworkMOCompilationStrategyResolver,
+)
 from polyglot_site_translator.infrastructure.po_files import PolibPOCatalogRepository
 from polyglot_site_translator.infrastructure.po_translation_cache_shelve import (
     build_shelve_translation_cache,
@@ -258,6 +260,7 @@ class POProcessingService:
         repository: POCatalogRepository | None = None,
         translation_provider: POTranslationProvider | None = None,
         translation_cache_factory: POTranslationCacheFactory | None = None,
+        mo_compilation_strategy_resolver: POCompilationStrategyResolver | None = None,
     ) -> None:
         """Store repository, translation provider, and cache factory dependencies.
 
@@ -270,6 +273,8 @@ class POProcessingService:
                 Value supplied to this callable.
             translation_cache_factory:
                 Value supplied to this callable.
+            mo_compilation_strategy_resolver:
+                Value supplied to this callable.
 
         Returns:
             value:
@@ -279,6 +284,9 @@ class POProcessingService:
         self._translation_provider = translation_provider
         self._translation_cache_factory = (
             translation_cache_factory or build_shelve_translation_cache
+        )
+        self._mo_compilation_strategy_resolver = (
+            mo_compilation_strategy_resolver or FrameworkMOCompilationStrategyResolver()
         )
 
     def process_site(
@@ -354,7 +362,7 @@ class POProcessingService:
             discovered_files=discovered_files,
             locales=configured_locales,
         )
-        if target_files == ():
+        if not target_files:
             return _build_empty_processing_result(
                 site=site, cache_settings=cache_settings
             )
@@ -568,9 +576,15 @@ class POProcessingService:
                 variant_inconsistency_details=tuple(inconsistency_details),
                 compilation_failures=(),
             )
-        mo_files_compiled, compilation_failures = _compile_mo_files(
-            repository=self._repository,
-            files=tuple(updated_files),
+        mo_compilation_strategy = self._mo_compilation_strategy_resolver.resolve(
+            site.framework_type
+        )
+        mo_files_compiled, compilation_failures = (
+            mo_compilation_strategy.compile_mo_files(
+                site=site,
+                files=tuple(updated_files),
+                fallback_repository=self._repository,
+            )
         )
         return POProcessingResult(
             files_discovered=files_discovered,
@@ -598,42 +612,6 @@ class POProcessingService:
             variant_inconsistency_details=tuple(inconsistency_details),
             compilation_failures=tuple(compilation_failures),
         )
-
-
-def _compile_mo_files(
-    *,
-    repository: POCatalogRepository,
-    files: tuple[POFileData, ...],
-) -> tuple[int, list[POCompilationFailure]]:
-    """Handle compile mo files.
-
-    Args:
-        repository:
-            Value supplied to this callable.
-        files:
-            Value supplied to this callable.
-
-    Returns:
-        value:
-            Structured value returned by this callable.
-    """
-    compiled = 0
-    failures: list[POCompilationFailure] = []
-    for file_data in files:
-        try:
-            repository.compile_mo_file(file_data)
-        except POProcessingCompilationError as error:
-            failures.append(
-                POCompilationFailure(
-                    relative_path=file_data.relative_path,
-                    locale=file_data.locale,
-                    mo_path=str(Path(file_data.relative_path).with_suffix(".mo")),
-                    error_message=str(error),
-                )
-            )
-            continue
-        compiled += 1
-    return compiled, failures
 
 
 def _detect_variant_inconsistencies(

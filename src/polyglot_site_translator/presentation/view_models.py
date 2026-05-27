@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TypedDict
 
 from polyglot_site_translator.domain.framework_detection.models import (
     FrameworkDescriptor,
@@ -275,6 +276,103 @@ class TranslationOptionsViewModel:
     dry_run: bool = False
     stats_only: bool = False
     report_inconsistencies: bool = False
+
+
+class TranslationOptionValues(TypedDict):
+    """Keyword representation of translation option values.
+
+    Attributes:
+        compile_mo:
+            Whether MO compilation is requested.
+        use_external_translator:
+            Whether external translation may be attempted.
+        use_translation_cache:
+            Whether persistent cache reads and writes are enabled.
+        only_fuzzy:
+            Whether only fuzzy entries should be processed.
+        dry_run:
+            Whether files must remain unchanged.
+        stats_only:
+            Whether only statistics should be collected.
+        report_inconsistencies:
+            Whether translated variant differences should be reported.
+    """
+
+    compile_mo: bool
+    use_external_translator: bool
+    use_translation_cache: bool
+    only_fuzzy: bool
+    dry_run: bool
+    stats_only: bool
+    report_inconsistencies: bool
+
+
+class NoRemoteEditorValues(TypedDict):
+    """Keyword representation of an editor with remote access disabled.
+
+    Attributes:
+        connection_type:
+            Stable no-remote selection value.
+        remote_host:
+            Empty remote hostname.
+        remote_port:
+            Empty remote port.
+        remote_username:
+            Empty remote username.
+        remote_password:
+            Empty remote password.
+        remote_path:
+            Empty remote path.
+    """
+
+    connection_type: str
+    remote_host: str
+    remote_port: str
+    remote_username: str
+    remote_password: str
+    remote_path: str
+
+
+def translation_option_values(
+    options: TranslationOptionsViewModel,
+) -> TranslationOptionValues:
+    """Return typed constructor keywords for shared translation options.
+
+    Args:
+        options:
+            Translation toggle value object to propagate.
+
+    Returns:
+        TranslationOptionValues:
+            Typed keyword mapping accepted by related presentation or domain
+            constructor calls.
+    """
+    return {
+        "compile_mo": options.compile_mo,
+        "use_external_translator": options.use_external_translator,
+        "use_translation_cache": options.use_translation_cache,
+        "only_fuzzy": options.only_fuzzy,
+        "dry_run": options.dry_run,
+        "stats_only": options.stats_only,
+        "report_inconsistencies": options.report_inconsistencies,
+    }
+
+
+def no_remote_editor_values() -> NoRemoteEditorValues:
+    """Return typed constructor keywords for a local-only editor draft.
+
+    Returns:
+        NoRemoteEditorValues:
+            Empty remote fields and active project default.
+    """
+    return {
+        "connection_type": NO_REMOTE_CONNECTION_VALUE,
+        "remote_host": "",
+        "remote_port": "",
+        "remote_username": "",
+        "remote_password": "",
+        "remote_path": "",
+    }
 
 
 @dataclass(frozen=True)
@@ -748,6 +846,35 @@ class SyncRuleEditorItemViewModel:
     is_removable: bool
 
 
+def with_sync_rule_enabled(
+    item: SyncRuleEditorItemViewModel,
+    is_enabled: bool,
+) -> SyncRuleEditorItemViewModel:
+    """Return an editor rule item with an updated enabled state.
+
+    Args:
+        item:
+            Existing sync rule editor item to retain.
+        is_enabled:
+            Replacement activation state.
+
+    Returns:
+        SyncRuleEditorItemViewModel:
+            Immutable replacement preserving the rule identity and metadata.
+    """
+    return SyncRuleEditorItemViewModel(
+        rule_key=item.rule_key,
+        target_rule_key=item.target_rule_key,
+        relative_path=item.relative_path,
+        filter_type=item.filter_type,
+        behavior=item.behavior,
+        description=item.description,
+        source=item.source,
+        is_enabled=is_enabled,
+        is_removable=item.is_removable,
+    )
+
+
 @dataclass(frozen=True)
 class SyncStatusViewModel:
     """Sync panel state.
@@ -1113,19 +1240,8 @@ def build_default_site_editor(
         framework_type="unknown",
         local_path="",
         default_locale=default_locale,
-        compile_mo=options.compile_mo,
-        use_external_translator=options.use_external_translator,
-        use_translation_cache=options.use_translation_cache,
-        only_fuzzy=options.only_fuzzy,
-        dry_run=options.dry_run,
-        stats_only=options.stats_only,
-        report_inconsistencies=options.report_inconsistencies,
-        connection_type=NO_REMOTE_CONNECTION_VALUE,
-        remote_host="",
-        remote_port="",
-        remote_username="",
-        remote_password="",
-        remote_path="",
+        **translation_option_values(options),
+        **no_remote_editor_values(),
         is_active=True,
         remote_verify_host=True,
         use_adapter_sync_filters=False,

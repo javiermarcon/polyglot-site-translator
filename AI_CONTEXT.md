@@ -34,6 +34,31 @@ When changing this codebase, prioritize:
 
 ---
 
+## Operational safety priorities
+
+Future changes must treat operational safety as a first-class constraint.
+
+Prefer:
+
+- bounded loops
+- bounded retries
+- visible progress for long-running workflows
+- typed partial-failure results
+- explicit cancellation or timeout behavior
+- incremental processing for filesystem, remote, and PO workflows
+- dry-run support for destructive workflows
+- explicit infrastructure/service ownership for side effects
+
+Avoid:
+
+- hidden background behavior
+- uncontrolled polling
+- silent retry storms
+- unbounded remote pagination
+- unbounded filesystem traversal
+- direct IO from Kivy rendering code
+- destructive operations without confirmation gates
+
 ## Conceptual domains
 
 - **Site registry**: local records for managed sites
@@ -122,6 +147,15 @@ This repository follows a strict BDD + TDD workflow:
 
 Agents must not skip directly to implementation for non-trivial functionality.
 
+Static validation must include the source import-order regression test and
+`python -m ruff check --preview --select PLR6301 .`.
+Static validation must include full Pylint analysis with Kivy's dynamically
+provided event members declared explicitly:
+`python -m pylint --generated-members=bind,setter src tests features/steps`.
+Pylint design thresholds are explicit repository-wide caps in
+`pyproject.toml`; they do not disable diagnostics, and duplicate-code remains
+an enforced refactoring signal.
+
 ---
 
 ## Current frontend baseline
@@ -129,13 +163,17 @@ Agents must not skip directly to implementation for non-trivial functionality.
 The current Kivy frontend base is organized around:
 
 - `polyglot_site_translator/app.py` as the public GUI factory
+- `polyglot_site_translator/app.py` applies safe Kivy environment defaults only
+  when its factory runs, before lazily importing the Kivy application class;
+  importing the module is side-effect free
 - `polyglot_site_translator/bootstrap.py` for shell wiring
 - `polyglot_site_translator/presentation/frontend_shell.py` for stateful UI orchestration
 - `polyglot_site_translator/presentation/contracts.py` for UI-facing protocols
 - `polyglot_site_translator/presentation/view_models.py` for typed screen state
 - `polyglot_site_translator/presentation/ui_localization.py` for gettext
   catalog discovery, active UI translation, and dynamic language options
-- `polyglot_site_translator/presentation/fakes.py` for deterministic in-memory services
+- `polyglot_site_translator/presentation/runtime_wiring.py` for default real runtime service wiring
+  (TOML settings + SQLite site registry); test doubles live under `tests/support/`
 - `polyglot_site_translator/presentation/kivy/` for thin screen rendering
 - `polyglot_site_translator/presentation/kivy/widgets/path_picker.py` for Kivy Garden `FileBrowser` path entry (directory listings can be folder-only; still no domain or SQL in that module)
 
@@ -149,10 +187,14 @@ The frontend baseline now also includes:
 - typed wrapping of framework-detection, sync-scope, provider-transport, and persisted-secret decoding failures before they reach Kivy callbacks
 - workflow-by-workflow hardening should prefer typed adapter/infrastructure failures over leaked raw transport, decoding, sqlite, or registry exceptions
 - the PO workflow persists `.po` changes first and then compiles sibling `.mo` catalogs, collecting file-level compilation failures into typed workflow results instead of aborting the entire run
+- MO compilation is resolved through framework-specific strategies; Django sites
+  attempt `manage.py compilemessages` through a bounded subprocess and fall back
+  to the shared `polib` compiler if the Django command fails or cannot run
 - TOML-backed frontend settings persistence for runtime configuration
 - persisted global sync rules and framework sync rules in general settings
 - explicit `.gitignore` integration for filtered sync resolution
-- fake in-memory settings persistence for isolated tests and local doubles
+- test-only frontend doubles under `tests/support/frontend_doubles.py` for isolated
+  shell/settings scenarios
 - a grouped application menu that separates workspace, operations, and system navigation
 - a Kivy runtime theme module for light/dark palette application
 - gettext-backed UI localization with English as the default language and
@@ -198,6 +240,12 @@ The frontend baseline now also includes:
 - concrete WordPress, Django, and Flask detection adapters
 - project-detail enrichment that shows framework detection evidence or warnings without moving heuristics into Kivy
 - a first real shared translation workflow for discovery, locale-family grouping, cross-variant synchronization of missing entries, optional external translation, and optional `.mo` compilation
+- PO discovery supports suffix-based catalogs such as `messages-es_ES.po`,
+  canonical gettext package catalogs such as
+  `locale/es/LC_MESSAGES/django.po` and
+  `translations/es/LC_MESSAGES/messages.po`, WordPress text-domain language
+  packs such as `shop-checkout-es_ES.po`, and locale-only PO files such as
+  `es_ES.po`
 - the project detail screen exposes that workflow as a generic `Translate` action, and the pre-run popup can override locales, `.mo` compilation, external-translator usage, translation-cache usage, `only_fuzzy`, `dry-run`, `stats-only`, and inconsistency reporting for the current execution
 - the visible translation summary now mirrors the legacy `ProcessStats` granularity, including found vs processed families, fuzzy counts, reused-from-other-variant counts, sync-only skips, and variant-difference details
 - those translation toggles now exist at three levels: general defaults, persisted project settings, and per-run popup overrides; the cache storage path itself is defined globally in settings TOML
@@ -206,6 +254,16 @@ The frontend baseline now also includes:
 - `polib`-backed PO repository wiring in runtime frontend services (instead of fixed preview placeholders)
 
 When extending the frontend, keep new behavior behind those boundaries unless the architecture docs are intentionally updated.
+
+Quality-sensitive implementation rules:
+
+- stateless helpers are `@staticmethod`
+- intentional implementations of inherited instance contracts use
+  `@typing.override` when no instance state is otherwise needed
+- validation includes the import-order regression test and Ruff preview
+  `PLR6301` for all repository Python code
+- validation includes full Pylint analysis over source, tests, and BDD steps;
+  `bind` and `setter` are declared as runtime-provided Kivy members
 
 ---
 

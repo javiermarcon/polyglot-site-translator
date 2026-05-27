@@ -59,6 +59,20 @@ class PolyglotSiteTranslatorApp(App):  # type: ignore[misc]
         self._previous_threading_excepthook = threading.excepthook
         self._runtime_exception_handler = _RuntimeExceptionHandler(self)
 
+    @property
+    def shell(self) -> FrontendShell:
+        """Return the presentation shell owned by this application.
+
+        Args:
+            self:
+                Value supplied to this callable.
+
+        Returns:
+            value:
+                Frontend shell used for navigation and workflow orchestration.
+        """
+        return self._shell
+
     def build(self) -> Any:
         """Build the root widget tree.
 
@@ -244,7 +258,6 @@ class PolyglotSiteTranslatorApp(App):  # type: ignore[misc]
             args.exc_value,
             context=f"background thread '{thread_name or 'unknown'}'",
             thread_name=thread_name,
-            traceback=args.exc_traceback,
         )
 
 
@@ -271,23 +284,23 @@ class _RuntimeExceptionHandler(ExceptionHandler):  # type: ignore[misc]
         super().__init__()
         self._app = app
 
-    def handle_exception(self, inst: BaseException) -> int:
+    def handle_exception(self, exception: BaseException) -> int:
         """Handle handle exception.
 
         Args:
             self:
                 Value supplied to this callable.
-            inst:
+            exception:
                 Value supplied to this callable.
 
         Returns:
             value:
                 Structured value returned by this callable.
         """
-        if isinstance(inst, KeyboardInterrupt | SystemExit):
+        if isinstance(exception, KeyboardInterrupt | SystemExit):
             return cast(int, ExceptionManager.RAISE)
-        self._app._shell.surface_unhandled_runtime_error(
-            inst,
+        self._app.shell.surface_unhandled_runtime_error(
+            exception,
             context="kivy callback",
         )
         return cast(int, ExceptionManager.PASS)

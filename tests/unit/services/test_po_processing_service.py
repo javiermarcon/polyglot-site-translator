@@ -536,6 +536,114 @@ def test_process_site_skips_hashtag_like_tokens_for_external_translation(
     assert cast(polib.POEntry, translated_po.find("Save")).msgstr == "Guardar"
 
 
+def test_process_site_translates_django_lc_messages_layout(
+    tmp_path: Path,
+) -> None:
+    """Verify process site translates Django LC_MESSAGES PO files.
+
+    Args:
+        tmp_path:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    workspace = tmp_path / "workspace"
+    locale_dir = workspace / "django_tables2" / "locale" / "es" / "LC_MESSAGES"
+    locale_dir.mkdir(parents=True, exist_ok=True)
+    _write_po(locale_dir / "django.po", [("previous", ""), ("next", "")])
+    provider = StubTranslationProvider(
+        {
+            ("es", "previous"): "anterior",
+            ("es", "next"): "siguiente",
+        }
+    )
+
+    service = POProcessingService(
+        repository=PolibPOCatalogRepository(),
+        translation_provider=provider,
+    )
+
+    result = service.process_site(_build_site(str(workspace), "es"))
+
+    translated_po = polib.pofile(str(locale_dir / "django.po"))
+    assert result.files_discovered == 1
+    assert result.families_processed == 1
+    assert result.entries_total == 2
+    assert result.entries_missing == 2
+    assert result.entries_translated == 2
+    assert provider.requests == [("es", "previous"), ("es", "next")]
+    assert cast(polib.POEntry, translated_po.find("previous")).msgstr == "anterior"
+    assert cast(polib.POEntry, translated_po.find("next")).msgstr == "siguiente"
+
+
+def test_process_site_translates_common_framework_po_layouts(
+    tmp_path: Path,
+) -> None:
+    """Verify process site translates Django, Flask, and WordPress PO layouts.
+
+    Args:
+        tmp_path:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    workspace = tmp_path / "workspace"
+    django_dir = workspace / "django_app" / "locale" / "es" / "LC_MESSAGES"
+    flask_dir = workspace / "flask_app" / "translations" / "es" / "LC_MESSAGES"
+    wordpress_plugin_dir = workspace / "wp-content" / "languages" / "plugins"
+    wordpress_theme_dir = workspace / "wp-content" / "languages" / "themes"
+    django_dir.mkdir(parents=True, exist_ok=True)
+    flask_dir.mkdir(parents=True, exist_ok=True)
+    wordpress_plugin_dir.mkdir(parents=True, exist_ok=True)
+    wordpress_theme_dir.mkdir(parents=True, exist_ok=True)
+    _write_po(django_dir / "django.po", [("previous", ""), ("next", "")])
+    _write_po(flask_dir / "messages.po", [("Save", "")])
+    _write_po(wordpress_plugin_dir / "shop-checkout-es_ES.po", [("Cart", "")])
+    _write_po(wordpress_theme_dir / "es_ES.po", [("Previous", "")])
+    provider = StubTranslationProvider(
+        {
+            ("es", "previous"): "anterior",
+            ("es", "next"): "siguiente",
+            ("es", "Save"): "Guardar",
+            ("es_ES", "Cart"): "Carrito",
+            ("es_ES", "Previous"): "Anterior",
+        }
+    )
+
+    service = POProcessingService(
+        repository=PolibPOCatalogRepository(),
+        translation_provider=provider,
+    )
+
+    result = service.process_site(_build_site(str(workspace), "es,es_ES"))
+
+    django_po = polib.pofile(str(django_dir / "django.po"))
+    flask_po = polib.pofile(str(flask_dir / "messages.po"))
+    wordpress_plugin_po = polib.pofile(
+        str(wordpress_plugin_dir / "shop-checkout-es_ES.po")
+    )
+    wordpress_theme_po = polib.pofile(str(wordpress_theme_dir / "es_ES.po"))
+    assert result.files_discovered == 4
+    assert result.families_processed == 4
+    assert result.entries_translated == 5
+    assert provider.requests == [
+        ("es", "previous"),
+        ("es", "next"),
+        ("es", "Save"),
+        ("es_ES", "Cart"),
+        ("es_ES", "Previous"),
+    ]
+    assert cast(polib.POEntry, django_po.find("previous")).msgstr == "anterior"
+    assert cast(polib.POEntry, django_po.find("next")).msgstr == "siguiente"
+    assert cast(polib.POEntry, flask_po.find("Save")).msgstr == "Guardar"
+    assert cast(polib.POEntry, wordpress_plugin_po.find("Cart")).msgstr == "Carrito"
+    assert cast(polib.POEntry, wordpress_theme_po.find("Previous")).msgstr == "Anterior"
+
+
 def test_process_site_skips_external_translation_when_site_disables_it(
     tmp_path: Path,
 ) -> None:
@@ -1400,7 +1508,7 @@ def test_resolve_processi_locales_keeps_first_configur_e094() -> None:
     resolved = _resolve_processing_locales(
         target_files=(
             POFileData(
-                source_path="/tmp/messages-es_ES.po",
+                source_path="workspace/messages-es_ES.po",
                 relative_path="locale/messages-es_ES.po",
                 locale="es_ES",
                 family_key="messages",
@@ -1408,7 +1516,7 @@ def test_resolve_processi_locales_keeps_first_configur_e094() -> None:
                 entries=(),
             ),
             POFileData(
-                source_path="/tmp/messages-es_AR.po",
+                source_path="workspace/messages-es_AR.po",
                 relative_path="locale/messages-es_AR.po",
                 locale="es_AR",
                 family_key="messages",
@@ -1431,7 +1539,7 @@ def test_detect_variant_inconsistencies_ignores_single_translated_variant() -> N
     """
     grouped_files = (
         POFileData(
-            source_path="/tmp/messages-es_ES.po",
+            source_path="workspace/messages-es_ES.po",
             relative_path="locale/messages-es_ES.po",
             locale="es_ES",
             family_key="messages",
@@ -1445,7 +1553,7 @@ def test_detect_variant_inconsistencies_ignores_single_translated_variant() -> N
             ),
         ),
         POFileData(
-            source_path="/tmp/messages-es_AR.po",
+            source_path="workspace/messages-es_AR.po",
             relative_path="locale/messages-es_AR.po",
             locale="es_AR",
             family_key="messages",
@@ -1454,6 +1562,49 @@ def test_detect_variant_inconsistencies_ignores_single_translated_variant() -> N
                 POEntryData(
                     entry_id=POEntryId(context=None, msgid="Hello", msgid_plural=None),
                     msgstr="",
+                    msgstr_plural={},
+                ),
+            ),
+        ),
+    )
+
+    assert (
+        _detect_variant_inconsistencies(grouped_files=grouped_files, enabled=True) == []
+    )
+
+
+def test_detect_variant_inconsistencies_ignores_matching_translated_variants() -> None:
+    """Verify detect variant inconsistencies ignores matching translations.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    grouped_files = (
+        POFileData(
+            source_path="workspace/messages-es_ES.po",
+            relative_path="locale/messages-es_ES.po",
+            locale="es_ES",
+            family_key="messages",
+            nplurals=2,
+            entries=(
+                POEntryData(
+                    entry_id=POEntryId(context=None, msgid="Hello", msgid_plural=None),
+                    msgstr="Hola",
+                    msgstr_plural={},
+                ),
+            ),
+        ),
+        POFileData(
+            source_path="workspace/messages-es_AR.po",
+            relative_path="locale/messages-es_AR.po",
+            locale="es_AR",
+            family_key="messages",
+            nplurals=2,
+            entries=(
+                POEntryData(
+                    entry_id=POEntryId(context=None, msgid="Hello", msgid_plural=None),
+                    msgstr="Hola",
                     msgstr_plural={},
                 ),
             ),
@@ -1553,7 +1704,7 @@ def test_translate_missing_entries_skips_selected_locales_without_a_file() -> No
     family_entries = {"es_ES": [entry]}
     file_by_locale = {
         "es_ES": POFileData(
-            source_path="/tmp/messages-es_ES.po",
+            source_path="workspace/messages-es_ES.po",
             relative_path="locale/messages-es_ES.po",
             locale="es_ES",
             family_key="locale/messages",

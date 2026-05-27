@@ -34,12 +34,9 @@ def test_main_function_runs_the_created_app(monkeypatch: MonkeyPatch) -> None:
             None: This type does not declare class-level attributes.
         """
 
-        def run(self) -> None:
+        @staticmethod
+        def run() -> None:
             """Handle run.
-
-            Args:
-                self:
-                    Value supplied to this callable.
 
             Returns:
                 value:
@@ -63,10 +60,10 @@ def test_main_function_runs_the_created_app(monkeypatch: MonkeyPatch) -> None:
     assert calls == ["run"]
 
 
-def test_running_module_as_main_sets_kivy_filelog_default_and_executes_main(
+def test_running_module_as_main_delegates_runtime_setup_to_factory(
     monkeypatch: MonkeyPatch,
 ) -> None:
-    """Verify running module as main sets kivy filelog default and executes main.
+    """Verify the executable module delegates initialization to its factory.
 
     Args:
         monkeypatch:
@@ -86,12 +83,9 @@ def test_running_module_as_main_sets_kivy_filelog_default_and_executes_main(
             None: This type does not declare class-level attributes.
         """
 
-        def run(self) -> None:
+        @staticmethod
+        def run() -> None:
             """Handle run.
-
-            Args:
-                self:
-                    Value supplied to this callable.
 
             Returns:
                 value:
@@ -117,4 +111,4 @@ def test_running_module_as_main_sets_kivy_filelog_default_and_executes_main(
     runpy.run_module("polyglot_site_translator.__main__", run_name="__main__")
 
     assert calls == ["run"]
-    assert os.environ["KIVY_NO_FILELOG"] == "1"
+    assert "KIVY_NO_FILELOG" not in os.environ

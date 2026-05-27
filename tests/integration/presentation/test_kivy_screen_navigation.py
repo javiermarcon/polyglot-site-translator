@@ -119,19 +119,19 @@ def test_project_detail_screen_refresh_edit_sync_and_audit_actions_navigate() ->
     shell.select_project("wp-site")
     root.current = "project_detail"
 
-    detail_screen._start_sync()
+    detail_screen.trigger_start_sync()
     assert root.current == "project_detail"
     assert detail_screen.sync_progress_popup is not None
     existing_sync_popup = detail_screen.sync_progress_popup
 
     shell.select_project("wp-site")
     root.current = "project_detail"
-    detail_screen._start_sync()
+    detail_screen.trigger_start_sync()
     assert detail_screen.sync_progress_popup is existing_sync_popup
 
     shell.select_project("wp-site")
     root.current = "project_detail"
-    detail_screen._start_sync_to_remote()
+    detail_screen.trigger_start_sync_to_remote()
     assert root.current == "project_detail"
     assert detail_screen.sync_progress_popup is not None
     assert detail_screen.sync_progress_popup is existing_sync_popup
@@ -139,7 +139,7 @@ def test_project_detail_screen_refresh_edit_sync_and_audit_actions_navigate() ->
     detail_screen.clear_sync_progress_popup()
     shell.select_project("wp-site")
     root.current = "project_detail"
-    detail_screen._start_sync_to_remote()
+    detail_screen.trigger_start_sync_to_remote()
     assert detail_screen.sync_progress_popup is not None
 
     shell.select_project("wp-site")
@@ -164,7 +164,7 @@ def test_project_detail_hides_empty_available_actions_copy() -> None:
             id="site-1",
             name="Site",
             framework="Django",
-            local_path="/tmp/site",
+            local_path="/workspace/site",
             status="active",
         ),
         default_locale="en_US",
@@ -234,10 +234,10 @@ def test_workflow_screens_render_empty_and_loaded_states_and_return_to_detail() 
     sync_screen = root.get_screen("sync")
     shell.sync_state = None
     sync_screen.refresh()
-    assert sync_screen._summary_label.text == "No sync action started."
+    assert sync_screen.summary_text == "No sync action started."
     shell.start_sync()
     sync_screen.refresh()
-    assert "Files: 12" in sync_screen._summary_label.text
+    assert "Files: 12" in sync_screen.summary_text
     sync_screen._back_to_project()
     assert root.current == "project_detail"
 
@@ -245,11 +245,11 @@ def test_workflow_screens_render_empty_and_loaded_states_and_return_to_detail() 
     audit_screen = root.get_screen("audit")
     shell.audit_state = None
     audit_screen.refresh()
-    assert audit_screen._summary_label.text == "No audit action started."
+    assert audit_screen.summary_text == "No audit action started."
     shell.start_audit()
     audit_screen.refresh()
-    assert "Findings: 0" in audit_screen._summary_label.text
-    assert "No supported framework was detected" in audit_screen._summary_label.text
+    assert "Findings: 0" in audit_screen.summary_text
+    assert "No supported framework was detected" in audit_screen.summary_text
     audit_screen._back_to_project()
     assert root.current == "project_detail"
 
@@ -257,12 +257,12 @@ def test_workflow_screens_render_empty_and_loaded_states_and_return_to_detail() 
     po_screen = root.get_screen("po_processing")
     shell.po_processing_state = None
     po_screen.refresh()
-    assert po_screen._summary_label.text == "No translation action started."
+    assert po_screen.summary_text == "No translation action started."
     shell.start_po_processing()
     po_screen.refresh()
-    assert "Families: 4" in po_screen._summary_label.text
-    assert "Progress: 0/0" in po_screen._summary_label.text
-    assert "Completed entries: 0/0" in po_screen._summary_label.text
+    assert "Families: 4" in po_screen.summary_text
+    assert "Progress: 0/0" in po_screen.summary_text
+    assert "Completed entries: 0/0" in po_screen.summary_text
     assert po_screen._progress_bar.value == 1
     po_screen._back_to_project()
     assert root.current == "project_detail"
@@ -316,7 +316,7 @@ def test_sync_screen_refresh_includes_error_code_when_present() -> None:
 
     sync_screen.refresh()
 
-    assert "Error Code: ssh_authentication_failed" in sync_screen._summary_label.text
+    assert "Error Code: ssh_authentication_failed" in sync_screen.summary_text
 
 
 def test_po_processing_screen_shows_current_file_and_entry() -> None:
@@ -344,8 +344,8 @@ def test_po_processing_screen_shows_current_file_and_entry() -> None:
 
     po_screen.refresh()
 
-    assert "Current file: locale/messages-es_ES.po" in po_screen._summary_label.text
-    assert "Current entry: Title" in po_screen._summary_label.text
+    assert "Current file: locale/messages-es_ES.po" in po_screen.summary_text
+    assert "Current entry: Title" in po_screen.summary_text
 
 
 def test_po_processing_screen_refresh_loop_and_back_navigation_branches(

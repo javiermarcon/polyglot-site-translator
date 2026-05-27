@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import override
 
 import pytest
 
@@ -34,6 +35,7 @@ class _AdapterWithDefaultSyncScope(BaseFrameworkAdapter):
     adapter_name = "example_adapter"
     display_name = "Example"
 
+    @override
     def detect(self, project_path: Path) -> FrameworkDetectionResult:
         """Handle detect.
 
@@ -86,6 +88,7 @@ class _AdapterWithNoCustomFilters(BaseFrameworkAdapter):
     adapter_name = "empty_adapter"
     display_name = "Empty"
 
+    @override
     def detect(self, project_path: Path) -> FrameworkDetectionResult:
         """Handle detect.
 

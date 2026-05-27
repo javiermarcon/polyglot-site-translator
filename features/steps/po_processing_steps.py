@@ -5,20 +5,29 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 import shelve
-import tempfile
-from typing import Protocol, TypeVar, cast
+from subprocess import CalledProcessError
+from typing import Protocol, cast
 
-import behave as behave_module  # type: ignore[import-untyped]
 import polib
 
+from features.steps.decorators import given, then, when
+from features.steps.resources import (
+    ManagedTemporaryDirectory,
+    managed_temporary_directory,
+)
 from polyglot_site_translator.domain.framework_detection.models import (
     FrameworkDetectionResult,
+)
+from polyglot_site_translator.domain.po_processing.contracts import (
+    POCatalogRepository,
+    POCompilationStrategy,
 )
 from polyglot_site_translator.domain.po_processing.errors import (
     POProcessingCompilationError,
     POProcessingTranslationError,
 )
 from polyglot_site_translator.domain.po_processing.models import (
+    POCompilationFailure,
     POFileData,
     POProcessingProgress,
 )
@@ -37,6 +46,11 @@ from polyglot_site_translator.domain.sync.models import (
     SyncProgressEvent,
     SyncResult,
     SyncSummary,
+    empty_sync_summary,
+)
+from polyglot_site_translator.infrastructure.po_compilation import (
+    DjangoCompileMessagesStrategy,
+    compile_with_repository,
 )
 from polyglot_site_translator.infrastructure.po_files import PolibPOCatalogRepository
 from polyglot_site_translator.presentation.site_registry_services import (
@@ -45,17 +59,12 @@ from polyglot_site_translator.presentation.site_registry_services import (
 from polyglot_site_translator.presentation.view_models import (
     TranslationOptionsViewModel,
     TranslationWorkflowRequestViewModel,
+    translation_option_values,
 )
 from polyglot_site_translator.services.po_processing import POProcessingService
 
-StepFunction = TypeVar("StepFunction", bound=Callable[..., object])
 _TWO_FAMILIES = 2
-
-given = cast(
-    Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.given
-)
-when = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.when)
-then = cast(Callable[[str], Callable[[StepFunction], StepFunction]], behave_module.then)
+_FOUR_FAMILIES = 4
 
 
 class _BehavePOContext(Protocol):
@@ -82,6 +91,10 @@ class _BehavePOContext(Protocol):
             Documented attribute exposed by this type.
         site:
             Documented attribute exposed by this type.
+        mo_compilation_frameworks:
+            Documented attribute exposed by this type.
+        compilemessages_attempts:
+            Documented attribute exposed by this type.
     """
 
     workflow_service: SiteRegistryPresentationWorkflowService
@@ -91,9 +104,11 @@ class _BehavePOContext(Protocol):
     processed_po_text: str
     compiled_mo_paths: tuple[Path, ...]
     po_progress_events: list[POProcessingProgress]
-    temp_dir: tempfile.TemporaryDirectory[str]
+    temp_dir: ManagedTemporaryDirectory
     site_id: str
     site: RegisteredSite
+    mo_compilation_frameworks: list[str]
+    compilemessages_attempts: list[tuple[str, ...]]
 
 
 class _InMemorySiteWorkflowService:
@@ -158,12 +173,13 @@ class _InMemorySiteWorkflowService:
         )
 
     @staticmethod
-    def test_remote_connection(registration: object) -> RemoteConnectionTestResult:
+    def test_remote_connection(_registration: object) -> RemoteConnectionTestResult:
         """Verify remote connection.
 
         Args:
-            registration:
-                Value supplied to this callable.
+            _registration:
+                Accepted for the presentation contract; the PO workflow
+                scenario does not perform remote access.
 
         Returns:
             value:
@@ -189,15 +205,16 @@ class _SyncStub:
     @staticmethod
     def sync_remote_to_local(
         site: RegisteredSite,
-        progress_callback: Callable[[SyncProgressEvent], None] | None = None,
+        _progress_callback: Callable[[SyncProgressEvent], None] | None = None,
     ) -> SyncResult:
         """Handle sync remote to local.
 
         Args:
             site:
                 Value supplied to this callable.
-            progress_callback:
-                Value supplied to this callable.
+            _progress_callback:
+                Accepted for the sync contract; this scenario returns an
+                already completed local result.
 
         Returns:
             value:
@@ -221,15 +238,16 @@ class _SyncStub:
     @staticmethod
     def sync_local_to_remote(
         site: RegisteredSite,
-        progress_callback: Callable[[SyncProgressEvent], None] | None = None,
+        _progress_callback: Callable[[SyncProgressEvent], None] | None = None,
     ) -> SyncResult:
         """Handle sync local to remote.
 
         Args:
             site:
                 Value supplied to this callable.
-            progress_callback:
-                Value supplied to this callable.
+            _progress_callback:
+                Accepted for the sync contract; this scenario returns an
+                already completed upload result.
 
         Returns:
             value:
@@ -241,14 +259,7 @@ class _SyncStub:
             project_id=site.id,
             connection_type=None,
             local_path=site.local_path,
-            summary=SyncSummary(
-                files_discovered=0,
-                files_downloaded=0,
-                directories_created=0,
-                bytes_downloaded=0,
-                files_uploaded=0,
-                bytes_uploaded=0,
-            ),
+            summary=empty_sync_summary(),
             error=None,
         )
 
@@ -277,6 +288,11 @@ class _BehaveTranslationProvider:
         translations = {
             ("es_ES", "Save"): "Guardar",
             ("es_AR", "Save"): "Guardar",
+            ("es", "Save"): "Guardar",
+            ("es", "previous"): "anterior",
+            ("es", "next"): "siguiente",
+            ("es_ES", "Cart"): "Carrito",
+            ("es_ES", "Previous"): "Anterior",
             ("es_ES", "Title"): "Titulo",
             ("es_ES", "Price"): "Precio",
         }
@@ -393,6 +409,194 @@ class _CompileFailingRepository:
         self._repository.compile_mo_file(file_data)
 
 
+class _RecordingDjangoMOCompilationStrategy:
+    """BDD helper that records framework-specific MO compilation usage.
+
+    Attributes:
+        frameworks:
+            Mutable test-only list that records processed framework types.
+    """
+
+    def __init__(self, frameworks: list[str]) -> None:
+        """Store the shared recording list for this BDD scenario.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            frameworks:
+                List where strategy invocations are recorded.
+
+        Returns:
+            None.
+        """
+        self.frameworks = frameworks
+
+    def compile_mo_files(
+        self,
+        *,
+        site: RegisteredSite,
+        files: tuple[POFileData, ...],
+        fallback_repository: POCatalogRepository,
+    ) -> tuple[int, list[POCompilationFailure]]:
+        """Record Django strategy selection and delegate to the fallback compiler.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            site:
+                Site being processed.
+            files:
+                Selected PO files to compile.
+            fallback_repository:
+                Shared compiler used to create the actual MO files.
+
+        Returns:
+            Tuple with compiled-file count and failures.
+        """
+        self.frameworks.append(site.framework_type)
+        return compile_with_repository(repository=fallback_repository, files=files)
+
+
+class _RecordingMOCompilationStrategyResolver:
+    """BDD helper that resolves a recording strategy for Django projects.
+
+    Attributes:
+        _django_strategy:
+            Recording strategy returned for the Django framework.
+    """
+
+    def __init__(self, frameworks: list[str]) -> None:
+        """Initialize the resolver with the scenario recording list.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            frameworks:
+                List where strategy invocations are recorded.
+
+        Returns:
+            None.
+        """
+        self._django_strategy = _RecordingDjangoMOCompilationStrategy(frameworks)
+
+    def resolve(self, framework_type: str) -> POCompilationStrategy:
+        """Resolve a strategy for the BDD workflow.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            framework_type:
+                Framework type requested by the service.
+
+        Returns:
+            Recording strategy for Django projects.
+
+        Raises:
+            AssertionError:
+                Raised when a non-Django framework is unexpectedly requested.
+        """
+        if framework_type != "django":
+            raise AssertionError
+        return self._django_strategy
+
+
+class _FailingCompileMessagesRunner:
+    """BDD helper that records and fails Django compilemessages execution.
+
+    Attributes:
+        attempts:
+            Mutable test-only list that records attempted commands.
+    """
+
+    def __init__(self, attempts: list[tuple[str, ...]]) -> None:
+        """Store the shared attempts list for one BDD scenario.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            attempts:
+                List where attempted commands are recorded.
+
+        Returns:
+            None.
+        """
+        self.attempts = attempts
+
+    def __call__(
+        self,
+        *,
+        command: tuple[str, ...],
+        cwd: Path,
+        timeout_seconds: float,
+    ) -> None:
+        """Record the attempted command and raise a concrete process failure.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            command:
+                Command requested by the Django compilation strategy.
+            cwd:
+                Working directory requested for command execution.
+            timeout_seconds:
+                Bounded timeout requested for command execution.
+
+        Returns:
+            None.
+
+        Raises:
+            CalledProcessError:
+                Always raised to force fallback behavior in the BDD scenario.
+        """
+        self.attempts.append(command)
+        raise CalledProcessError(returncode=1, cmd=command)
+
+
+class _FailingCompileMessagesResolver:
+    """BDD helper that resolves the real Django strategy with a failing runner.
+
+    Attributes:
+        _django_strategy:
+            Django strategy configured with a deterministic failing runner.
+    """
+
+    def __init__(self, attempts: list[tuple[str, ...]]) -> None:
+        """Build the Django strategy used by fallback BDD scenarios.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            attempts:
+                List where attempted commands are recorded.
+
+        Returns:
+            None.
+        """
+        self._django_strategy = DjangoCompileMessagesStrategy(
+            command_runner=_FailingCompileMessagesRunner(attempts)
+        )
+
+    def resolve(self, framework_type: str) -> POCompilationStrategy:
+        """Resolve the Django strategy for fallback BDD scenarios.
+
+        Args:
+            self:
+                Value supplied to this callable.
+            framework_type:
+                Framework type requested by the service.
+
+        Returns:
+            Real Django strategy configured with a failing command runner.
+
+        Raises:
+            AssertionError:
+                Raised when a non-Django framework is unexpectedly requested.
+        """
+        if framework_type != "django":
+            raise AssertionError
+        return self._django_strategy
+
+
 def _seed_translation_cache(
     workspace: Path, *, text: str, translated_text: str
 ) -> None:
@@ -443,7 +647,7 @@ def step_given_site_with_variants(context: object) -> None:
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -482,7 +686,7 @@ def step_given_site_with_untranslated_variants(context: object) -> None:
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -515,7 +719,7 @@ def step_given_site_with_untranslated_variants_and_disabled_mo(context: object) 
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -553,7 +757,7 @@ def step_given_site_with_untranslated_variants_and_disabled_external_translator(
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -584,7 +788,7 @@ def step_given_site_with_untranslated_variants_and_dry_run(context: object) -> N
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -615,7 +819,7 @@ def step_given_site_with_untranslated_variants_and_stats_only(context: object) -
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -646,7 +850,7 @@ def step_given_site_with_fuzzy_and_non_fuzzy_entries(context: object) -> None:
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -683,7 +887,7 @@ def step_given_site_with_untranslated_variants_and_cache(context: object) -> Non
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -715,7 +919,7 @@ def step_given_site_with_inconsistent_translated_variants(context: object) -> No
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -744,7 +948,7 @@ def step_given_site_with_reusable_translations_across_families(context: object) 
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     first_dir = workspace / "plugin_a"
     second_dir = workspace / "plugin_b"
@@ -777,7 +981,7 @@ def step_given_site_with_multiple_untranslated_entries(context: object) -> None:
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -810,7 +1014,7 @@ def step_given_site_without_variants(context: object) -> None:
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     site = _build_site(workspace)
     typed.site = site
@@ -835,7 +1039,7 @@ def step_given_site_with_portuguese_variants(context: object) -> None:
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -874,7 +1078,7 @@ def step_given_site_with_partial_translation_failure(context: object) -> None:
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -906,7 +1110,7 @@ def step_given_site_with_partial_mo_compilation_failure(context: object) -> None
             Structured value returned by this callable.
     """
     typed = _context(context)
-    typed.temp_dir = tempfile.TemporaryDirectory()
+    typed.temp_dir = managed_temporary_directory(context)
     workspace = Path(typed.temp_dir.name)
     locale_dir = workspace / "locale"
     locale_dir.mkdir(parents=True, exist_ok=True)
@@ -920,6 +1124,184 @@ def step_given_site_with_partial_mo_compilation_failure(context: object) -> None
         project_sync_service=_SyncStub(),
         po_processing_service=POProcessingService(
             repository=_CompileFailingRepository()
+        ),
+    )
+
+
+@given("a Django site project with PO locale variants in the local workspace")
+def step_given_django_site_with_po_variants(context: object) -> None:
+    """Run the BDD step for a Django project with PO locale variants.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+    """
+    typed = _context(context)
+    typed.temp_dir = managed_temporary_directory(context)
+    typed.mo_compilation_frameworks = []
+    workspace = Path(typed.temp_dir.name)
+    (workspace / "manage.py").write_text("print('manage')\n", encoding="utf-8")
+    locale_dir = workspace / "locale"
+    locale_dir.mkdir(parents=True, exist_ok=True)
+    _write_po(locale_dir / "messages-es_ES.po", [("Hello", "Hola")])
+    _write_po(locale_dir / "messages-es_AR.po", [("Hello", "")])
+    site = _build_site(workspace, framework_type="django")
+    typed.site = site
+    typed.site_id = site.id
+    typed.workflow_service = SiteRegistryPresentationWorkflowService(
+        service=_InMemorySiteWorkflowService(site),
+        project_sync_service=_SyncStub(),
+        po_processing_service=POProcessingService(
+            mo_compilation_strategy_resolver=(
+                _RecordingMOCompilationStrategyResolver(typed.mo_compilation_frameworks)
+            )
+        ),
+    )
+
+
+@given("a Django package with LC_MESSAGES PO entries in the local workspace")
+def step_given_django_lc_messages_catalog(context: object) -> None:
+    """Run the BDD step for a Django LC_MESSAGES package catalog.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+    """
+    typed = _context(context)
+    typed.temp_dir = managed_temporary_directory(context)
+    workspace = Path(typed.temp_dir.name)
+    (workspace / "manage.py").write_text("print('manage')\n", encoding="utf-8")
+    locale_dir = workspace / "django_tables2" / "locale" / "es" / "LC_MESSAGES"
+    locale_dir.mkdir(parents=True, exist_ok=True)
+    _write_po(locale_dir / "django.po", [("previous", ""), ("next", "")])
+    site = _build_site(workspace, framework_type="django", default_locale="es")
+    typed.site = site
+    typed.site_id = site.id
+    typed.workflow_service = SiteRegistryPresentationWorkflowService(
+        service=_InMemorySiteWorkflowService(site),
+        project_sync_service=_SyncStub(),
+        po_processing_service=POProcessingService(
+            translation_provider=_BehaveTranslationProvider()
+        ),
+    )
+
+
+@given("a site project with common framework PO catalog layouts")
+def step_given_common_framework_po_catalog_layouts(context: object) -> None:
+    """Run the BDD step for common Django, Flask, and WordPress catalogs.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+    """
+    typed = _context(context)
+    typed.temp_dir = managed_temporary_directory(context)
+    workspace = Path(typed.temp_dir.name)
+    django_dir = workspace / "django_app" / "locale" / "es" / "LC_MESSAGES"
+    flask_dir = workspace / "flask_app" / "translations" / "es" / "LC_MESSAGES"
+    wordpress_plugin_dir = workspace / "wp-content" / "languages" / "plugins"
+    wordpress_theme_dir = workspace / "wp-content" / "languages" / "themes"
+    django_dir.mkdir(parents=True, exist_ok=True)
+    flask_dir.mkdir(parents=True, exist_ok=True)
+    wordpress_plugin_dir.mkdir(parents=True, exist_ok=True)
+    wordpress_theme_dir.mkdir(parents=True, exist_ok=True)
+    _write_po(django_dir / "django.po", [("previous", ""), ("next", "")])
+    _write_po(flask_dir / "messages.po", [("Save", "")])
+    _write_po(wordpress_plugin_dir / "shop-checkout-es_ES.po", [("Cart", "")])
+    _write_po(wordpress_theme_dir / "es_ES.po", [("Previous", "")])
+    site = _build_site(workspace, default_locale="es,es_ES")
+    typed.site = site
+    typed.site_id = site.id
+    typed.workflow_service = SiteRegistryPresentationWorkflowService(
+        service=_InMemorySiteWorkflowService(site),
+        project_sync_service=_SyncStub(),
+        po_processing_service=POProcessingService(
+            translation_provider=_BehaveTranslationProvider()
+        ),
+    )
+
+
+@given("a Django site project with failing compilemessages and PO locale variants")
+def step_given_django_site_with_failing_compilemessages(
+    context: object,
+) -> None:
+    """Run the BDD step for Django compilemessages fallback.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+    """
+    typed = _context(context)
+    typed.temp_dir = managed_temporary_directory(context)
+    typed.compilemessages_attempts = []
+    workspace = Path(typed.temp_dir.name)
+    (workspace / "manage.py").write_text("print('manage')\n", encoding="utf-8")
+    locale_dir = workspace / "locale"
+    locale_dir.mkdir(parents=True, exist_ok=True)
+    _write_po(locale_dir / "messages-es_ES.po", [("Hello", "Hola")])
+    _write_po(locale_dir / "messages-es_AR.po", [("Hello", "")])
+    site = _build_site(workspace, framework_type="django")
+    typed.site = site
+    typed.site_id = site.id
+    typed.workflow_service = SiteRegistryPresentationWorkflowService(
+        service=_InMemorySiteWorkflowService(site),
+        project_sync_service=_SyncStub(),
+        po_processing_service=POProcessingService(
+            mo_compilation_strategy_resolver=(
+                _FailingCompileMessagesResolver(typed.compilemessages_attempts)
+            )
+        ),
+    )
+
+
+@given(
+    "a Django site project with failing compilemessages and one fallback MO "
+    "compilation failure"
+)
+def step_given_django_site_with_failing_compilemessages_and_fallback(
+    context: object,
+) -> None:
+    """Run the BDD step for Django fallback failure reporting.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+    """
+    typed = _context(context)
+    typed.temp_dir = managed_temporary_directory(context)
+    typed.compilemessages_attempts = []
+    workspace = Path(typed.temp_dir.name)
+    (workspace / "manage.py").write_text("print('manage')\n", encoding="utf-8")
+    locale_dir = workspace / "locale"
+    locale_dir.mkdir(parents=True, exist_ok=True)
+    _write_po(locale_dir / "messages-es_ES.po", [("Hello", "Hola")])
+    _write_po(locale_dir / "messages-es_AR.po", [("Hello", "Hola")])
+    site = _build_site(workspace, framework_type="django")
+    typed.site = site
+    typed.site_id = site.id
+    typed.workflow_service = SiteRegistryPresentationWorkflowService(
+        service=_InMemorySiteWorkflowService(site),
+        project_sync_service=_SyncStub(),
+        po_processing_service=POProcessingService(
+            repository=_CompileFailingRepository(),
+            mo_compilation_strategy_resolver=(
+                _FailingCompileMessagesResolver(typed.compilemessages_attempts)
+            ),
         ),
     )
 
@@ -1175,6 +1557,27 @@ def step_then_two_families(context: object) -> None:
         raise AssertionError
 
 
+@then("the PO processing result reports four processed families")
+def step_then_four_families(context: object) -> None:
+    """Run the BDD step for then four families.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+
+    Raises:
+        AssertionError:
+            Raised when this callable hits the corresponding error path.
+    """
+    typed = _context(context)
+    if typed.po_result_families != _FOUR_FAMILIES:
+        raise AssertionError
+
+
 @then("the PO processing result reports one found family")
 def step_then_one_found_family(context: object) -> None:
     """Run the BDD step for then one found family.
@@ -1280,6 +1683,27 @@ def step_then_translated_entries(context: object) -> None:
         raise AssertionError
 
 
+@then("the PO processing result reports two translated entries")
+def step_then_two_translated_entries(context: object) -> None:
+    """Run the BDD step for then two translated entries.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+
+    Raises:
+        AssertionError:
+            Raised when this callable hits the corresponding error path.
+    """
+    typed = _context(context)
+    if "Translated entries: 2" not in typed.po_result_summary:
+        raise AssertionError
+
+
 @then("the PO processing result reports zero translated entries")
 def step_then_zero_translated_entries(context: object) -> None:
     """Run the BDD step for then zero translated entries.
@@ -1319,6 +1743,27 @@ def step_then_three_translated_entries(context: object) -> None:
     """
     typed = _context(context)
     if "Translated entries: 3" not in typed.po_result_summary:
+        raise AssertionError
+
+
+@then("the PO processing result reports five translated entries")
+def step_then_five_translated_entries(context: object) -> None:
+    """Run the BDD step for then five translated entries.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+
+    Raises:
+        AssertionError:
+            Raised when this callable hits the corresponding error path.
+    """
+    typed = _context(context)
+    if "Translated entries: 5" not in typed.po_result_summary:
         raise AssertionError
 
 
@@ -1414,6 +1859,141 @@ def step_then_compiled_mo_files_exist(context: object) -> None:
         Path(typed.temp_dir.name) / "locale" / "messages-es_AR.mo",
         Path(typed.temp_dir.name) / "locale" / "messages-es_ES.mo",
     ):
+        raise AssertionError
+
+
+@then("the processed Django PO file contains translated pagination text")
+def step_then_django_po_contains_translated_pagination_text(context: object) -> None:
+    """Verify the Django package PO file contains translated entries.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError:
+            Raised when the Django PO file was not translated.
+    """
+    typed = _context(context)
+    po_path = (
+        Path(typed.temp_dir.name)
+        / "django_tables2"
+        / "locale"
+        / "es"
+        / "LC_MESSAGES"
+        / "django.po"
+    )
+    po_file = polib.pofile(str(po_path))
+    previous_entry = po_file.find("previous")
+    next_entry = po_file.find("next")
+    if previous_entry is None or previous_entry.msgstr != "anterior":
+        raise AssertionError
+    if next_entry is None or next_entry.msgstr != "siguiente":
+        raise AssertionError
+
+
+@then("the processed framework PO files contain translated text")
+def step_then_framework_po_files_contain_translated_text(context: object) -> None:
+    """Verify common framework PO files contain translated entries.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError:
+            Raised when any framework catalog was not translated.
+    """
+    typed = _context(context)
+    workspace = Path(typed.temp_dir.name)
+    django_po = polib.pofile(
+        str(workspace / "django_app" / "locale" / "es" / "LC_MESSAGES" / "django.po")
+    )
+    flask_po = polib.pofile(
+        str(
+            workspace
+            / "flask_app"
+            / "translations"
+            / "es"
+            / "LC_MESSAGES"
+            / "messages.po"
+        )
+    )
+    wordpress_plugin_po = polib.pofile(
+        str(
+            workspace
+            / "wp-content"
+            / "languages"
+            / "plugins"
+            / "shop-checkout-es_ES.po"
+        )
+    )
+    wordpress_theme_po = polib.pofile(
+        str(workspace / "wp-content" / "languages" / "themes" / "es_ES.po")
+    )
+    previous_entry = django_po.find("previous")
+    next_entry = django_po.find("next")
+    save_entry = flask_po.find("Save")
+    cart_entry = wordpress_plugin_po.find("Cart")
+    theme_previous_entry = wordpress_theme_po.find("Previous")
+    if previous_entry is None or previous_entry.msgstr != "anterior":
+        raise AssertionError
+    if next_entry is None or next_entry.msgstr != "siguiente":
+        raise AssertionError
+    if save_entry is None or save_entry.msgstr != "Guardar":
+        raise AssertionError
+    if cart_entry is None or cart_entry.msgstr != "Carrito":
+        raise AssertionError
+    if theme_previous_entry is None or theme_previous_entry.msgstr != "Anterior":
+        raise AssertionError
+
+
+@then("the Django MO compilation strategy was used for that site")
+def step_then_django_strategy_was_used(context: object) -> None:
+    """Verify the PO workflow selected the Django MO compilation strategy.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError:
+            Raised when Django strategy selection was not recorded.
+    """
+    typed = _context(context)
+    if typed.mo_compilation_frameworks != ["django"]:
+        raise AssertionError
+
+
+@then("the Django compilemessages command was attempted for that site")
+def step_then_django_compilemessages_was_attempted(context: object) -> None:
+    """Verify Django compilemessages was attempted before fallback.
+
+    Args:
+        context:
+            Value supplied to this callable.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError:
+            Raised when no compilemessages command was attempted.
+    """
+    typed = _context(context)
+    if len(typed.compilemessages_attempts) != 1:
+        raise AssertionError
+    command = typed.compilemessages_attempts[0]
+    if command[-1] != "compilemessages":
         raise AssertionError
 
 
@@ -1886,6 +2466,8 @@ def _build_site(
     workspace: Path,
     *,
     modes: dict[str, bool] | None = None,
+    framework_type: str = "wordpress",
+    default_locale: str = "es_ES",
 ) -> RegisteredSite:
     """Handle build site.
 
@@ -1893,6 +2475,10 @@ def _build_site(
         workspace:
             Value supplied to this callable.
         modes:
+            Value supplied to this callable.
+        framework_type:
+            Value supplied to this callable.
+        default_locale:
             Value supplied to this callable.
 
     Returns:
@@ -1915,17 +2501,11 @@ def _build_site(
         project=SiteProject(
             id="site-po",
             name="PO Site",
-            framework_type="wordpress",
+            framework_type=framework_type,
             local_path=str(workspace),
-            default_locale="es_ES",
+            default_locale=default_locale,
             is_active=True,
-            compile_mo=options.compile_mo,
-            use_external_translator=options.use_external_translator,
-            use_translation_cache=options.use_translation_cache,
-            only_fuzzy=options.only_fuzzy,
-            dry_run=options.dry_run,
-            stats_only=options.stats_only,
-            report_inconsistencies=options.report_inconsistencies,
+            **translation_option_values(options),
         ),
         remote_connection=None,
     )

@@ -12,6 +12,7 @@ from kivy.graphics import Color, Line, RoundedRectangle
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
+from kivy.uix.progressbar import ProgressBar
 from kivy.uix.widget import Widget
 
 from polyglot_site_translator.presentation.kivy.design_tokens import (
@@ -43,6 +44,41 @@ def apply_theme_to_widget_tree(root_widget: Widget) -> None:
         root_widget.apply_theme()
     for child in root_widget.children:
         apply_theme_to_widget_tree(child)
+
+
+def build_idle_progress_bar() -> ProgressBar:
+    """Build a stable empty-state progress bar for workflow surfaces.
+
+    Returns:
+        ProgressBar:
+            A determinate zero-value progress bar with design-system height.
+    """
+    return ProgressBar(
+        max=1,
+        value=0,
+        size_hint_y=None,
+        height=COMPONENT_SIZES.progress_height,
+    )
+
+
+def build_popup_container(*, border_role: str | None = None) -> SurfaceBoxLayout:
+    """Build the vertical content surface used by modal workflow popups.
+
+    Args:
+        border_role:
+            Optional explicit theme border role required by framed popups.
+
+    Returns:
+        SurfaceBoxLayout:
+            Standard popup content container using shared design spacing.
+    """
+    return SurfaceBoxLayout(
+        orientation="vertical",
+        spacing=SPACING.md,
+        padding=SPACING.md,
+        background_role="card_background",
+        border_role=border_role,
+    )
 
 
 def _resolve_color(
