@@ -1,2 +1,2 @@
 -r base.txt
-django>=5.0
+django>=6.0.5
