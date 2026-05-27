@@ -299,6 +299,13 @@ python -m venv .venv
 pip install -r requirements/dev.txt
 ```
 
+Instalar el paquete del repositorio antes de ejecutar sus tests porque usa un
+layout `src`:
+
+```bash
+pip install -e .
+```
+
 Para proyectos Django que deban compilar `.mo` con
 `manage.py compilemessages` desde el entorno virtual de esta aplicación,
 instalar el conjunto opcional de dependencias Django:

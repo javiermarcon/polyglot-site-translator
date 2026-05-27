@@ -20,6 +20,7 @@ KIVY_APP_PATH = (
     / "kivy"
     / "app.py"
 )
+CI_WORKFLOW_PATH = REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml"
 
 
 def _python_files(paths: Iterable[Path]) -> list[Path]:
@@ -227,3 +228,20 @@ def test_kivy_app_instance_attributes_are_introduced_in_init() -> None:
             violations.append(f"{method_name}: self.{attribute}")
 
     assert violations == []
+
+
+def test_ci_installs_src_layout_package_before_running_pytest() -> None:
+    """Ensure CI imports the application through its packaging contract.
+
+    Returns:
+        value:
+            None. The pytest assertion reports a workflow that tries to load
+            tests before installing the ``src``-layout application package.
+    """
+    workflow = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
+    editable_install = "python -m pip install -e ."
+    pytest_step = "- name: Pytest"
+
+    assert editable_install in workflow
+    assert pytest_step in workflow
+    assert workflow.index(editable_install) < workflow.index(pytest_step)

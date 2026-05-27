@@ -456,6 +456,15 @@ For headless Linux CI or local headless validation of Kivy tests, use a virtual 
 xvfb-run -a python -m pytest
 ```
 
+CI must install this `src`-layout package before loading tests:
+
+```bash
+python -m pip install -e .
+```
+
+This prevents `tests/conftest.py` and Behave/test modules from depending on
+an undeclared `PYTHONPATH` value in clean runner environments.
+
 If the project later formalizes dedicated commands, update this file and the repository maps.
 If command changes also affect the normal contributor workflow, installation,
 or validation entrypoints, update `README.md` and `README_es.md` in the same

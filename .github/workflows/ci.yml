@@ -39,6 +39,7 @@ jobs:
           else
             python -m pip install pytest mypy ruff pylint coverage
           fi
+          python -m pip install -e .
 
       - name: Install headless UI dependencies
         run: |

@@ -252,6 +252,12 @@ python -m pip install -r requirements/dev.txt
 ```
 
 Kivy may require OS-level graphical dependencies depending on your platform.
+Install the repository package before running its tests because it uses a
+`src` layout:
+
+```bash
+python -m pip install -e .
+```
 
 For Django projects that should compile MO files through
 `manage.py compilemessages` from this application's virtual environment,
