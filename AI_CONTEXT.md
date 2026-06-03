@@ -190,6 +190,17 @@ The frontend baseline now also includes:
 - MO compilation is resolved through framework-specific strategies; Django sites
   attempt `manage.py compilemessages` through a bounded subprocess and fall back
   to the shared `polib` compiler if the Django command fails or cannot run
+- source-audit catalog mutation is an explicit second-stage workflow: reviewed
+  missing gettext entries are appended through shared PO persistence, Django
+  preparation attempts bounded per-locale `manage.py makemessages`, and dry-run
+  skips writes, subprocesses, and MO compilation
+- PO destination resolution is explicit and side-effect-free: compatible
+  existing catalogs win, then project override, framework default, and global
+  default; missing catalogs require a policy with `allow_create`
+- source-audit automatic translation is an opt-in third-stage continuation:
+  after insertion it reuses shared PO processing for cache, provider,
+  item-level failures, token filtering, and optional framework-aware MO
+  compilation; dry-run and stats-only skip all mutation and provider calls
 - TOML-backed frontend settings persistence for runtime configuration
 - persisted global sync rules and framework sync rules in general settings
 - explicit `.gitignore` integration for filtered sync resolution
@@ -246,9 +257,28 @@ The frontend baseline now also includes:
   `translations/es/LC_MESSAGES/messages.po`, WordPress text-domain language
   packs such as `shop-checkout-es_ES.po`, and locale-only PO files such as
   `es_ES.po`
-- the project detail screen exposes that workflow as a generic `Translate` action, and the pre-run popup can override locales, `.mo` compilation, external-translator usage, translation-cache usage, `only_fuzzy`, `dry-run`, `stats-only`, and inconsistency reporting for the current execution
+- the project detail screen exposes that workflow as a generic `Translate`
+  action, and the pre-run popup can override locales, read-only source
+  scanning, separate source-catalog generation, `.mo` compilation,
+  external-translator usage, translation-cache usage, `only_fuzzy`, `dry-run`,
+  `stats-only`, and inconsistency reporting for the current execution
+- the audit workflow now has a first production source-audit dry-run stage:
+  framework detection selects Django, Flask, or WordPress source scanners;
+  shared JavaScript scanning can run for any project; the service compares
+  gettext-wrapped candidates against discovered PO msgids and reports
+  hardcoded or missing-entry findings without writing `.po`, translating, or
+  compiling `.mo`
+- source scanning publishes per-file snapshots through the background
+  Translate progress callback; WordPress scans each accepted PHP/template
+  source with one traversal and one read
+- JavaScript source scan must use cooperative incremental literal parsing for
+  long assets instead of whole-line regex parsing or scanner-level omission
 - the visible translation summary now mirrors the legacy `ProcessStats` granularity, including found vs processed families, fuzzy counts, reused-from-other-variant counts, sync-only skips, and variant-difference details
-- those translation toggles now exist at three levels: general defaults, persisted project settings, and per-run popup overrides; the cache storage path itself is defined globally in settings TOML
+- those translation toggles now exist at three levels: general defaults,
+  persisted project settings, and per-run popup overrides; read-only source
+  scanning and mutating source-catalog generation are separate opt-in
+  Translation preflight controls, and the cache storage path itself is defined
+  globally in settings TOML
 - typed PO-processing results surfaced through the presentation workflow service
 - external PO translation providers should distinguish configuration, transport/protocol, and response-shape failures with typed PO translation errors
 - `polib`-backed PO repository wiring in runtime frontend services (instead of fixed preview placeholders)

@@ -103,9 +103,38 @@ Current frontend-facing service entrypoints:
 - `FrontendShell.start_sync_async`
 - `FrontendShell.start_sync_to_remote_async`
 - `ProjectWorkflowService.start_audit`
+  Runs the source-audit dry-run workflow when source-audit services are wired;
+  unmatched projects with no shared-language findings keep the framework
+  detection preview.
+- `ProjectWorkflowService.generate_source_audit_entries`
+- `FrontendShell.start_audit(generate_entries=True)`
+- `polyglot_site_translator.services.source_catalog_generation.SourceCatalogGenerationService.generate_missing_entries`
+  Applies reviewed missing gettext findings through shared PO insertion,
+  honors dry-run and stats-only, and delegates opt-in automatic translation to
+  the existing shared PO workflow so cache, provider, partial-failure, and
+  optional framework-aware MO-compilation behavior stay centralized.
+- `polyglot_site_translator.services.po_catalog_destination.POCatalogDestinationResolver.resolve`
+  Selects compatible existing catalogs or explicit project/framework/global
+  defaults without filesystem mutation.
+- `polyglot_site_translator.infrastructure.po_generation.FrameworkSourceCatalogGenerationStrategyResolver.resolve`
+- `polyglot_site_translator.infrastructure.po_generation.DjangoMakeMessagesStrategy.prepare_catalogs`
+  Runs bounded locale-specific `manage.py makemessages` extraction for Django
+  projects before shared insertion.
 - `ProjectWorkflowService.start_po_processing`
+  Runs optional read-only source scanning when `scan_source_strings` is
+  enabled, persists findings only when `generate_source_entries` is also
+  enabled, then delegates regular PO synchronization, provider translation,
+  and MO compilation once. Kivy starts this path through the existing
+  background Translate entrypoint.
 - `polyglot_site_translator.services.po_processing.POProcessingService.process_site`
   Returns the typed PO workflow result, including legacy-equivalent processing metrics mirrored from `ProcessStats`.
+- `polyglot_site_translator.services.source_audit.SourceAuditService.audit_site`
+  Runs framework-specific scanners plus shared JavaScript scanning, compares
+  gettext-wrapped candidates against discovered PO msgids, and returns typed
+  dry-run findings without writing catalogs. Its optional callback publishes
+  source-discovery and per-file scanning progress for background Translation
+  rendering. JavaScript literal scanning is incremental and cooperative so
+  long accepted assets remain observable without being skipped.
 - `polyglot_site_translator.infrastructure.po_compilation.FrameworkMOCompilationStrategyResolver.resolve`
 - `polyglot_site_translator.infrastructure.po_compilation.DjangoCompileMessagesStrategy.compile_mo_files`
 - `polyglot_site_translator.infrastructure.po_files.PolibPOCatalogRepository.discover_po_files`
@@ -113,6 +142,10 @@ Current frontend-facing service entrypoints:
   `LC_MESSAGES`, WordPress text-domain, and locale-only layout variants into
   typed PO files.
 - `polyglot_site_translator.infrastructure.po_files.PolibPOCatalogRepository.save_po_files`
+- `polyglot_site_translator.infrastructure.po_files.PolibPOCatalogRepository.add_entries`
+- `polyglot_site_translator.infrastructure.po_files.PolibPOCatalogRepository.create_catalog`
+  Creates an empty PO catalog only for a validated resolver destination that
+  explicitly authorizes creation.
 - `polyglot_site_translator.infrastructure.po_files.PolibPOCatalogRepository.compile_mo_file`
 - `polyglot_site_translator.infrastructure.po_translation_cache_shelve.build_shelve_translation_cache`
 - `polyglot_site_translator.presentation.kivy.widgets.po_locale_selection_popup.POLocaleSelectionPopup`
@@ -160,6 +193,11 @@ Current adapter entrypoints:
 - `polyglot_site_translator.adapters.wordpress.WordPressFrameworkAdapter`
 - `polyglot_site_translator.adapters.django.DjangoFrameworkAdapter`
 - `polyglot_site_translator.adapters.flask.FlaskFrameworkAdapter`
+- `polyglot_site_translator.adapters.source_audit_registry.SourceAuditScannerRegistry`
+- `polyglot_site_translator.adapters.django_source_audit.DjangoSourceAuditScanner`
+- `polyglot_site_translator.adapters.flask_source_audit.FlaskSourceAuditScanner`
+- `polyglot_site_translator.adapters.wordpress_source_audit.WordPressSourceAuditScanner`
+- `polyglot_site_translator.adapters.javascript_source_audit.JavaScriptSourceAuditScanner`
 - `polyglot_site_translator.services.framework_detection.FrameworkDetectionService.detect_project`
 - `polyglot_site_translator.services.framework_detection.FrameworkDetectionService.list_supported_frameworks`
 

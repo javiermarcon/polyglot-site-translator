@@ -20,6 +20,10 @@ from polyglot_site_translator.domain.po_processing.models import (
     POFileData,
 )
 from polyglot_site_translator.domain.site_registry.models import RegisteredSite
+from polyglot_site_translator.infrastructure.subprocess_commands import (
+    CAPTURED_COMMAND_ERRORS,
+    run_captured_command,
+)
 
 LOGGER = logging.getLogger(__name__)
 _DEFAULT_COMPILEMESSAGES_TIMEOUT_SECONDS = 120.0
@@ -165,16 +169,12 @@ class DjangoCompileMessagesStrategy:
                 cwd=Path(site.local_path),
                 timeout_seconds=self.timeout_seconds,
             )
-        except (
-            OSError,
-            subprocess.CalledProcessError,
-            subprocess.TimeoutExpired,
-        ) as error:
+        except CAPTURED_COMMAND_ERRORS as error:
             LOGGER.warning(
                 "Django compilemessages failed for site '%s'; falling back to "
                 "shared polib MO compilation; reason=%s",
                 site.id,
-                _format_command_failure(error),
+                format_command_failure(error),
             )
             return compile_with_repository(
                 repository=fallback_repository,
@@ -282,17 +282,14 @@ def _run_command(
         subprocess.TimeoutExpired:
             Raised when the timeout is reached.
     """
-    subprocess.run(
-        command,
+    run_captured_command(
+        command=command,
         cwd=cwd,
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=timeout_seconds,
+        timeout_seconds=timeout_seconds,
     )
 
 
-def _format_command_failure(
+def format_command_failure(
     error: OSError | subprocess.CalledProcessError | subprocess.TimeoutExpired,
 ) -> str:
     """Return a concise operator-facing subprocess failure reason.

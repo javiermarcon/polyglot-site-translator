@@ -170,6 +170,32 @@ class ProjectWorkflowService(Protocol):
         """
         raise NotImplementedError
 
+    def generate_source_audit_entries(
+        self,
+        project_id: str,
+        request: TranslationWorkflowRequestViewModel | None = None,
+    ) -> AuditSummaryViewModel:
+        """Generate missing PO entries reported by source audit.
+
+        Args:
+            self:
+                Workflow service implementation.
+            project_id:
+                Persisted project identifier.
+            request:
+                Optional per-run translation option overrides.
+
+        Returns:
+            AuditSummaryViewModel:
+                Operator-facing generation summary.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
+        """
+        raise NotImplementedError
+
     def start_po_processing(
         self,
         project_id: str,

@@ -1116,7 +1116,7 @@ def step_assert_dashboard_sections(context: object) -> None:
     section_keys = [
         section.key for section in typed_context.shell.dashboard_state.sections
     ]
-    if section_keys != ["projects", "sync", "audit", "po-processing", "settings"]:
+    if section_keys != ["projects", "sync", "po-processing", "settings"]:
         _raise_bdd_expectation_failure("features/steps/frontend_shell_steps.py:1070")
 
 
@@ -1159,7 +1159,7 @@ def step_assert_project_actions(context: object) -> None:
     action_keys = [
         action.key for action in typed_context.shell.project_detail_state.actions
     ]
-    if action_keys != ["sync", "audit", "po-processing"]:
+    if action_keys != ["sync", "po-processing"]:
         _raise_bdd_expectation_failure("features/steps/frontend_shell_steps.py:1109")
 
 

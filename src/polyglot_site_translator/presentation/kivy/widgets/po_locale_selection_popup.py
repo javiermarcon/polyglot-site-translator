@@ -110,6 +110,16 @@ class POLocaleSelectionPopup(Popup):  # type: ignore[misc]
             size_hint=(None, None),
             size=(72, 36),
         )
+        self._scan_source_strings_switch = Switch(
+            active=default_options.scan_source_strings,
+            size_hint=(None, None),
+            size=(72, 36),
+        )
+        self._generate_source_entries_switch = Switch(
+            active=default_options.generate_source_entries,
+            size_hint=(None, None),
+            size=(72, 36),
+        )
         self._error_label = WrappedLabel(text="", color_role="error_text", font_size=14)
         container = build_popup_container()
         self._options_scroll = ScrollView(
@@ -139,6 +149,16 @@ class POLocaleSelectionPopup(Popup):  # type: ignore[misc]
             build_site_editor_field_card("Locales", self._locales_input)
         )
         self._toggle_rows = (
+            self._build_toggle_row(
+                title="Scan Source Strings",
+                description="Discover gettext source strings before translating.",
+                toggle=self._scan_source_strings_switch,
+            ),
+            self._build_toggle_row(
+                title="Generate Missing PO Entries",
+                description="Persist discovered missing strings into PO catalogs.",
+                toggle=self._generate_source_entries_switch,
+            ),
             self._build_toggle_row(
                 title="Compile MO Files",
                 description="Compile gettext MO files after successful runs.",
@@ -261,6 +281,14 @@ class POLocaleSelectionPopup(Popup):  # type: ignore[misc]
         except SiteRegistryValidationError as error:
             self._error_label.text = str(error)
             return
+        if (
+            self._generate_source_entries_switch.active
+            and not self._scan_source_strings_switch.active
+        ):
+            self._error_label.text = (
+                "Source PO entry generation requires source scanning."
+            )
+            return
         self._error_label.text = ""
         self.dismiss()
         self._on_confirm(
@@ -274,6 +302,10 @@ class POLocaleSelectionPopup(Popup):  # type: ignore[misc]
                     dry_run=self._dry_run_switch.active,
                     stats_only=self._stats_only_switch.active,
                     report_inconsistencies=self._report_inconsistencies_switch.active,
+                    scan_source_strings=self._scan_source_strings_switch.active,
+                    generate_source_entries=(
+                        self._generate_source_entries_switch.active
+                    ),
                 ),
             )
         )

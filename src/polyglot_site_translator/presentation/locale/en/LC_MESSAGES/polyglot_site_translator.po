@@ -778,3 +778,6 @@ msgstr "completed_with_errors"
 
 msgid "Running translation workflow for locales: "
 msgstr "Running translation workflow for locales: "
+
+msgid "Scan Source Strings"
+msgstr "Scan Source Strings"

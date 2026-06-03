@@ -11,6 +11,7 @@ from features.steps.resources import (
     ftp_site_editor,
     managed_temporary_directory,
     sqlite_frontend_shell,
+    write_django_detection_markers,
 )
 from polyglot_site_translator.presentation.frontend_shell import FrontendShell
 
@@ -112,6 +113,12 @@ def step_local_wordpress_project(context: object) -> None:
     (project_path / "wp-config.php").write_text("<?php\n", encoding="utf-8")
     (project_path / "wp-content").mkdir()
     (project_path / "wp-includes").mkdir()
+    widget_path = project_path / "wp-content" / "plugins" / "shop" / "widget.php"
+    widget_path.parent.mkdir(parents=True)
+    widget_path.write_text(
+        "<?php echo esc_html__('Cart title', 'shop'); ?><button>Buy now</button>",
+        encoding="utf-8",
+    )
     typed_context.detected_project_path = project_path
 
 
@@ -129,11 +136,8 @@ def step_local_django_project(context: object) -> None:
     """
     typed_context = _context_with_shell(context)
     project_path = Path(typed_context.project_temp_dir.name) / "django-site"
-    project_path.mkdir()
-    (project_path / "manage.py").write_text("print('manage')\n", encoding="utf-8")
+    write_django_detection_markers(project_path)
     config_dir = project_path / "config"
-    config_dir.mkdir()
-    (config_dir / "settings.py").write_text("DEBUG = True\n", encoding="utf-8")
     (config_dir / "wsgi.py").write_text("application = object()\n", encoding="utf-8")
     typed_context.detected_project_path = project_path
 

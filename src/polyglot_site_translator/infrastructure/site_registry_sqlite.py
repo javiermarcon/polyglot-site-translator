@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from polyglot_site_translator.domain.remote_connections.models import (
@@ -18,6 +19,10 @@ from polyglot_site_translator.domain.site_registry.errors import (
 from polyglot_site_translator.domain.site_registry.models import (
     RegisteredSite,
     SiteProject,
+)
+from polyglot_site_translator.domain.source_audit.catalog_destinations import (
+    POCatalogDestinationPolicy,
+    build_catalog_destination_policy_from_mapping,
 )
 from polyglot_site_translator.domain.sync.scope import (
     ProjectSyncRuleOverride,
@@ -99,8 +104,11 @@ class SqliteSiteRegistryRepository:
                 dry_run,
                 stats_only,
                 report_inconsistencies,
+                scan_source_strings,
+                generate_source_entries,
+                catalog_destination_override,
                 is_active
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
         connection_statement = """
             INSERT INTO site_remote_connections (
@@ -164,6 +172,9 @@ class SqliteSiteRegistryRepository:
                 project.dry_run,
                 project.stats_only,
                 project.report_inconsistencies,
+                project.scan_source_strings,
+                project.generate_source_entries,
+                project.catalog_destination_override,
                 project.is_active,
                 remote.id AS remote_id,
                 remote.connection_type,
@@ -229,6 +240,9 @@ class SqliteSiteRegistryRepository:
                 project.dry_run,
                 project.stats_only,
                 project.report_inconsistencies,
+                project.scan_source_strings,
+                project.generate_source_entries,
+                project.catalog_destination_override,
                 project.is_active,
                 remote.id AS remote_id,
                 remote.connection_type,
@@ -298,6 +312,9 @@ class SqliteSiteRegistryRepository:
                 dry_run = ?,
                 stats_only = ?,
                 report_inconsistencies = ?,
+                scan_source_strings = ?,
+                generate_source_entries = ?,
+                catalog_destination_override = ?,
                 is_active = ?
             WHERE id = ?
         """
@@ -497,6 +514,13 @@ def _ensure_project_table(connection: sqlite3.Connection) -> None:
             report_inconsistencies INTEGER NOT NULL CHECK (
                 report_inconsistencies IN (0, 1)
             ) DEFAULT 0,
+            scan_source_strings INTEGER NOT NULL CHECK (
+                scan_source_strings IN (0, 1)
+            ) DEFAULT 0,
+            generate_source_entries INTEGER NOT NULL CHECK (
+                generate_source_entries IN (0, 1)
+            ) DEFAULT 0,
+            catalog_destination_override TEXT,
             is_active INTEGER NOT NULL CHECK (is_active IN (0, 1))
         )
         """
@@ -542,6 +566,24 @@ def _ensure_project_table(connection: sqlite3.Connection) -> None:
         connection.execute(
             """ALTER TABLE site_registry
             ADD COLUMN report_inconsistencies INTEGER NOT NULL DEFAULT 0
+            """
+        )
+    if "scan_source_strings" not in columns:
+        connection.execute(
+            """ALTER TABLE site_registry
+            ADD COLUMN scan_source_strings INTEGER NOT NULL DEFAULT 0
+            """
+        )
+    if "generate_source_entries" not in columns:
+        connection.execute(
+            """ALTER TABLE site_registry
+            ADD COLUMN generate_source_entries INTEGER NOT NULL DEFAULT 0
+            """
+        )
+    if "catalog_destination_override" not in columns:
+        connection.execute(
+            """ALTER TABLE site_registry
+            ADD COLUMN catalog_destination_override TEXT
             """
         )
 
@@ -674,6 +716,13 @@ def _migrate_legacy_ftp_schema(connection: sqlite3.Connection) -> None:
             report_inconsistencies INTEGER NOT NULL CHECK (
                 report_inconsistencies IN (0, 1)
             ) DEFAULT 0,
+            scan_source_strings INTEGER NOT NULL CHECK (
+                scan_source_strings IN (0, 1)
+            ) DEFAULT 0,
+            generate_source_entries INTEGER NOT NULL CHECK (
+                generate_source_entries IN (0, 1)
+            ) DEFAULT 0,
+            catalog_destination_override TEXT,
             is_active INTEGER NOT NULL CHECK (is_active IN (0, 1))
         )
         """
@@ -692,6 +741,9 @@ def _migrate_legacy_ftp_schema(connection: sqlite3.Connection) -> None:
             dry_run,
             stats_only,
             report_inconsistencies,
+            scan_source_strings,
+            generate_source_entries,
+            catalog_destination_override,
             is_active
         )
         SELECT
@@ -707,6 +759,9 @@ def _migrate_legacy_ftp_schema(connection: sqlite3.Connection) -> None:
             0 AS dry_run,
             0 AS stats_only,
             0 AS report_inconsistencies,
+            0 AS scan_source_strings,
+            0 AS generate_source_entries,
+            NULL AS catalog_destination_override,
             is_active
         FROM site_registry
         """
@@ -791,6 +846,9 @@ def _project_params(project: SiteProject) -> tuple[object, ...]:
         int(project.dry_run),
         int(project.stats_only),
         int(project.report_inconsistencies),
+        int(project.scan_source_strings),
+        int(project.generate_source_entries),
+        _serialize_catalog_destination_policy(project.catalog_destination_override),
         int(project.is_active),
     )
 
@@ -818,6 +876,9 @@ def _project_update_params(project: SiteProject) -> tuple[object, ...]:
         int(project.dry_run),
         int(project.stats_only),
         int(project.report_inconsistencies),
+        int(project.scan_source_strings),
+        int(project.generate_source_entries),
+        _serialize_catalog_destination_policy(project.catalog_destination_override),
         int(project.is_active),
         project.id,
     )
@@ -991,6 +1052,11 @@ def _map_row_to_site(
         dry_run=bool(row["dry_run"]),
         stats_only=bool(row["stats_only"]),
         report_inconsistencies=bool(row["report_inconsistencies"]),
+        scan_source_strings=bool(row["scan_source_strings"]),
+        generate_source_entries=bool(row["generate_source_entries"]),
+        catalog_destination_override=_deserialize_catalog_destination_policy(
+            row["catalog_destination_override"]
+        ),
         is_active=bool(row["is_active"]),
     )
     remote_connection: RemoteConnectionConfig | None = None
@@ -1012,6 +1078,66 @@ def _map_row_to_site(
             ),
         )
     return RegisteredSite(project=project, remote_connection=remote_connection)
+
+
+def _serialize_catalog_destination_policy(
+    policy: POCatalogDestinationPolicy | None,
+) -> str | None:
+    """Serialize an optional project PO destination policy for SQLite.
+
+    Args:
+        policy:
+            Optional typed project override.
+
+    Returns:
+        str | None:
+            Stable JSON object or ``None`` when no override is configured.
+    """
+    if policy is None:
+        return None
+    return json.dumps(
+        {
+            "allow_create": policy.allow_create,
+            "domain": policy.domain,
+            "layout": policy.layout,
+            "relative_path_template": policy.relative_path_template,
+        },
+        sort_keys=True,
+    )
+
+
+def _deserialize_catalog_destination_policy(
+    raw_policy: object,
+) -> POCatalogDestinationPolicy | None:
+    """Deserialize an optional SQLite project PO destination policy.
+
+    Args:
+        raw_policy:
+            SQLite value loaded from the project row.
+
+    Returns:
+        POCatalogDestinationPolicy | None:
+            Typed project override or ``None``.
+
+    Raises:
+        SiteRegistryPersistenceError:
+            Raised when persisted policy JSON is malformed.
+    """
+    if raw_policy is None:
+        return None
+    try:
+        payload = json.loads(str(raw_policy))
+    except json.JSONDecodeError as error:
+        msg = "SQLite site registry contains an invalid PO destination policy."
+        raise SiteRegistryPersistenceError(msg) from error
+    if not isinstance(payload, dict):
+        msg = "SQLite site registry PO destination policy must be a JSON object."
+        raise SiteRegistryPersistenceError(msg)
+    try:
+        return build_catalog_destination_policy_from_mapping(payload)
+    except (TypeError, ValueError) as error:
+        msg = "SQLite site registry contains invalid PO destination policy fields."
+        raise SiteRegistryPersistenceError(msg) from error
 
 
 def _map_integrity_error(site_name: str) -> SiteRegistryConflictError:

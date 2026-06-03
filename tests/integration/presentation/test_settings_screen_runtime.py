@@ -333,6 +333,8 @@ def test_settings_screen_can_edit_translation_defaults(tmp_path: Path) -> None:
     settings_screen._default_dry_run_switch.active = True
     settings_screen._default_stats_only_switch.active = True
     settings_screen._default_report_inconsistencies_switch.active = True
+    settings_screen._default_scan_source_strings_switch.active = True
+    settings_screen._default_generate_source_entries_switch.active = True
 
     save_button = _find_button_by_text(settings_screen, "Save Changes")
     save_button.dispatch("on_release")
@@ -361,6 +363,14 @@ def test_settings_screen_can_edit_translation_defaults(tmp_path: Path) -> None:
     assert settings_screen._shell.settings_state.app_settings.default_stats_only is True
     assert (
         settings_screen._shell.settings_state.app_settings.default_report_inconsistencies
+        is True
+    )
+    assert (
+        settings_screen._shell.settings_state.app_settings.default_scan_source_strings
+        is True
+    )
+    assert (
+        settings_screen._shell.settings_state.app_settings.default_generate_source_entries
         is True
     )
 

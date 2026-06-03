@@ -142,11 +142,6 @@ def test_project_detail_screen_refresh_edit_sync_and_audit_actions_navigate() ->
     detail_screen.trigger_start_sync_to_remote()
     assert detail_screen.sync_progress_popup is not None
 
-    shell.select_project("wp-site")
-    root.current = "project_detail"
-    detail_screen._start_audit()
-    assert root.current == "audit"
-
 
 def test_project_detail_hides_empty_available_actions_copy() -> None:
     """Verify project detail hides empty available action copy.
@@ -195,7 +190,7 @@ def test_project_detail_screen_po_processing_and_back_navigation() -> None:
     root.current = "project_detail"
     detail_screen._start_po_processing()
     assert detail_screen._po_locale_popup is not None
-    assert len(detail_screen._po_locale_popup._toggle_rows) == 7
+    assert len(detail_screen._po_locale_popup._toggle_rows) == 9
     assert tuple(detail_screen._po_locale_popup.size_hint) == (0.86, 0.9)
     detail_screen._confirm_po_processing(
         TranslationWorkflowRequestViewModel(
@@ -242,18 +237,6 @@ def test_workflow_screens_render_empty_and_loaded_states_and_return_to_detail() 
     assert root.current == "project_detail"
 
     shell.select_project("wp-site")
-    audit_screen = root.get_screen("audit")
-    shell.audit_state = None
-    audit_screen.refresh()
-    assert audit_screen.summary_text == "No audit action started."
-    shell.start_audit()
-    audit_screen.refresh()
-    assert "Findings: 0" in audit_screen.summary_text
-    assert "No supported framework was detected" in audit_screen.summary_text
-    audit_screen._back_to_project()
-    assert root.current == "project_detail"
-
-    shell.select_project("wp-site")
     po_screen = root.get_screen("po_processing")
     shell.po_processing_state = None
     po_screen.refresh()
@@ -273,8 +256,8 @@ def test_workflow_screens_render_empty_and_loaded_states_and_return_to_detail() 
     assert root.current == "project_detail"
 
 
-def test_sync_and_audit_screens_back_navigation_without_selected_project() -> None:
-    """Verify sync and audit screens back navigation without selected project.
+def test_sync_screen_back_navigation_without_selected_project() -> None:
+    """Verify sync-screen back navigation without selected project.
 
     Returns:
         value:
@@ -288,11 +271,6 @@ def test_sync_and_audit_screens_back_navigation_without_selected_project() -> No
     sync_screen = root.get_screen("sync")
     root.current = "sync"
     sync_screen._back_to_project()
-    assert root.current == "project_detail"
-
-    audit_screen = root.get_screen("audit")
-    root.current = "audit"
-    audit_screen._back_to_project()
     assert root.current == "project_detail"
 
 

@@ -200,21 +200,48 @@ Encapsulate framework-specific conventions and extraction rules.
 
 ### Responsibility
 
-Inspect source trees for localization-related issues beyond PO files.
+Inspect source trees for localization-related issues, compare gettext
+candidates against discovered PO catalogs, and explicitly apply reviewed
+missing entries through shared PO persistence when requested.
 
 ### Includes
 
 - PHP/Python/JS/template scanning
+- typed per-file source-scan progress snapshots for observable background
+  Translation preflights
+- cooperative JavaScript literal parsing for long accepted assets without
+  scanner-level source omission
 - hardcoded string detection
-- gettext misuse detection
-- JSON i18n detection
+- gettext/i18n call detection for Django, Flask, and WordPress
+- missing PO-entry detection for gettext-wrapped source strings
+- read-only reuse of shared PO discovery for comparison
+- typed source locations, candidates, missing entries, findings, and summaries
+- tested false-positive policy for URLs, slugs, selectors, IDs, class names,
+  import paths, environment variable names, numbers, empty strings, tokens,
+  and technical placeholders
 - target-specific candidate discovery where relevant
+- explicit second-stage generation of missing PO entries without overwriting
+  existing translations
+- typed PO catalog destination policies and resolution results
+- destination precedence: compatible existing catalog, project override,
+  framework default, then global default
+- structured missing-destination errors instead of arbitrary path creation
+- Django-specific bounded `manage.py makemessages` preparation behind a
+  strategy, with shared insertion for WordPress and Flask
+- dry-run generation that executes no writes, subprocesses, or MO compilation
+- reuse of existing framework-aware MO compilation after persisted changes
+- opt-in delegation of persisted missing entries to shared PO processing for
+  cache reuse, token filtering, provider translation, and item-level failures
+- stats-only generation that executes no writes, provider calls, subprocesses,
+  cache writes, or MO compilation
 
 ### Excludes
 
 - rendering reports
 - remote connection logic
 - UI behavior
+- framework-specific automatic-translation implementations
+- direct PO writes, subprocess execution, or compilation from presentation code
 
 ---
 
@@ -302,7 +329,10 @@ Store and retrieve application-owned data locally.
 - Reporting consumes findings; it does not discover them.
 - Persistence stores application data; it does not implement UI flows.
 - Remote transport logic is infrastructure and must stay isolated behind service boundaries.
-- Shared translation services and source auditing are related but distinct domains.
+- Shared translation services and source auditing are related but distinct
+  domains. Translation may opt into read-only source auditing and separately
+  opt into source-catalog generation as preflights, while scanners and
+  generation remain separate services.
 - Framework adapters/plugins isolate target-specific behavior from shared services.
 
 ---

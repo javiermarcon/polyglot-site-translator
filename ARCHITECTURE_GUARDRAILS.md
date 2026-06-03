@@ -38,6 +38,20 @@ They must remain separate.
 String detection, classification, path inference, and framework-specific conventions must be centralized.
 Locale selection rules, locale normalization, translation-memory reuse, and translation-provider invocation rules must also stay centralized.
 
+Source-audit generation must reuse shared PO processing for optional automatic
+translation. It must not introduce a parallel provider loop, cache policy,
+token-filter policy, or MO-compilation path.
+
+Source-audit generation must resolve PO destinations through the shared
+destination resolver. WordPress and Flask must not invent missing catalog
+locations; creation requires an explicit project, framework, or global policy
+with `allow_create`.
+
+Source scanning and source-catalog generation are separate opt-in Translation
+preflight controls. Presentation may select those options and render typed
+summaries, but Kivy code must not invoke scanners, PO repositories, or
+framework commands directly or expose synchronous scanner callbacks.
+
 ### 5. Do not add output formats without tests
 
 Any new export/report format must come with tests.
@@ -370,6 +384,9 @@ Forbidden:
 - unsafe deserialization of untrusted input
 - `eval` or `exec`
 - `subprocess` command strings built from untrusted input
+- framework subprocesses outside dedicated infrastructure strategies; use
+  argument lists, explicit working directories, bounded timeouts, and typed
+  results
 - broad analyzer suppressions without narrow justification
 - hardcoded secrets, credentials, tokens, or test-looking secrets
 - mutable defaults in functions or dataclasses

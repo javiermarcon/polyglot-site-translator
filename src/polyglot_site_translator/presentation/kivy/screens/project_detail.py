@@ -166,22 +166,6 @@ class ProjectDetailScreen(BaseShellScreen):
             self._sync_progress_popup = SyncProgressPopup(shell=self._shell)
         self._sync_progress_popup.open_for_sync()
 
-    def _start_audit(self, *_args: object) -> None:
-        """Handle start audit.
-
-        Args:
-            self:
-                Value supplied to this callable.
-            *_args:
-                Value supplied to this callable.
-
-        Returns:
-            value:
-                Structured value returned by this callable.
-        """
-        self._shell.start_audit()
-        self.show_route("audit")
-
     def _start_po_processing(self, *_args: object) -> None:
         """Handle start po processing.
 
@@ -288,18 +272,12 @@ class ProjectDetailScreen(BaseShellScreen):
                 text=tr("Sync Local to Remote"),
                 intent=ActionIntent.SECONDARY,
             )
-            audit_button = build_action_button(
-                text=tr("Run Audit"),
-                intent=ActionIntent.SECONDARY,
-            )
             translate_button = build_action_button(text=tr("Translate"))
             sync_button.bind(on_release=self._start_sync)
             upload_button.bind(on_release=self._start_sync_to_remote)
-            audit_button.bind(on_release=self._start_audit)
             translate_button.bind(on_release=self._start_po_processing)
             workflow_actions.add_widget(sync_button)
             workflow_actions.add_widget(upload_button)
-            workflow_actions.add_widget(audit_button)
             workflow_actions.add_widget(translate_button)
             self._content.add_widget(workflow_actions)
 

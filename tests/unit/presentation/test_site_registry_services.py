@@ -13,6 +13,9 @@ import pytest
 from polyglot_site_translator.adapters.framework_registry import (
     FrameworkAdapterRegistry,
 )
+from polyglot_site_translator.adapters.source_audit_registry import (
+    SourceAuditScannerRegistry,
+)
 from polyglot_site_translator.domain.framework_detection.errors import (
     FrameworkDetectionAmbiguityError,
 )
@@ -24,8 +27,10 @@ from polyglot_site_translator.domain.po_processing.errors import (
     POProcessingTranslationError,
 )
 from polyglot_site_translator.domain.po_processing.models import (
+    POCompilationFailure,
     POFileData,
     POProcessingCacheSettings,
+    POProcessingFailure,
     POProcessingProgress,
     POProcessingResult,
 )
@@ -44,6 +49,20 @@ from polyglot_site_translator.domain.site_registry.models import (
     RegisteredSite,
     SiteProject,
     SiteRegistrationInput,
+)
+from polyglot_site_translator.domain.source_audit.catalog_destinations import (
+    POCatalogDestination,
+    POCatalogDestinationSettings,
+    POCatalogDestinationSource,
+)
+from polyglot_site_translator.domain.source_audit.errors import SourceAuditError
+from polyglot_site_translator.domain.source_audit.models import (
+    SourceAuditProgress,
+    SourceAuditResult,
+    SourceAuditSummary,
+    SourceCatalogCommandResult,
+    SourceCatalogGenerationFailure,
+    SourceCatalogGenerationResult,
 )
 from polyglot_site_translator.domain.sync.errors import SyncConfigurationError
 from polyglot_site_translator.domain.sync.models import (
@@ -70,6 +89,7 @@ from polyglot_site_translator.presentation.site_registry_services import (
     SiteRegistryPresentationCatalogService,
     SiteRegistryPresentationManagementService,
     SiteRegistryPresentationWorkflowService,
+    SourceAuditWorkflowDependencies,
     _build_project_detail,
     _build_project_rule_overrides,
     _build_sync_status,
@@ -92,6 +112,7 @@ from polyglot_site_translator.services.framework_sync_scope import (
 from polyglot_site_translator.services.po_processing import POProcessingService
 from polyglot_site_translator.services.remote_connections import RemoteConnectionService
 from polyglot_site_translator.services.site_registry import SiteRegistryService
+from polyglot_site_translator.services.source_audit import SourceAuditService
 
 
 class _StubPOTranslationProvider:
@@ -172,6 +193,8 @@ def _request(locales: str, **modes: bool) -> TranslationWorkflowRequestViewModel
         "dry_run": False,
         "stats_only": False,
         "report_inconsistencies": False,
+        "scan_source_strings": False,
+        "generate_source_entries": False,
     }
     resolved_modes.update(modes)
     return TranslationWorkflowRequestViewModel(
@@ -603,6 +626,208 @@ class SyncStub:
         )
 
 
+class _FailingSourceAuditService:
+    """Source-audit service double that raises a controlled failure.
+
+    Attributes:
+        None:
+            This test double is stateless.
+    """
+
+    @staticmethod
+    def audit_site(
+        site: RegisteredSite,
+        progress_callback: Callable[[SourceAuditProgress], None] | None = None,
+    ) -> SourceAuditResult:
+        """Raise a source-audit failure for any site.
+
+        Args:
+            site:
+                Registered site accepted to satisfy the workflow protocol.
+            progress_callback:
+                Optional observer accepted by the workflow protocol.
+
+        Returns:
+            SourceAuditResult:
+                This method never returns a result.
+
+        Raises:
+            SourceAuditError:
+                Always raised to exercise presentation wrapping.
+        """
+        msg = f"source audit failed for {site.id}"
+        raise SourceAuditError(msg)
+
+
+class _RecordingSourceAuditService:
+    """Record read-only source scans and return deterministic audit state.
+
+    Attributes:
+        result:
+            Typed source-audit result returned to presentation.
+        sites:
+            Registered sites received from the presentation workflow.
+    """
+
+    def __init__(self, result: SourceAuditResult) -> None:
+        """Initialize deterministic output and captured site state.
+
+        Args:
+            self:
+                Mutable recording service.
+            result:
+                Typed result returned for each source scan.
+
+        Returns:
+            None:
+                Recording state is initialized.
+        """
+        self.result = result
+        self.sites: list[RegisteredSite] = []
+
+    def audit_site(
+        self,
+        site: RegisteredSite,
+        progress_callback: Callable[[SourceAuditProgress], None] | None = None,
+    ) -> SourceAuditResult:
+        """Capture one site and return deterministic read-only scan output.
+
+        Args:
+            self:
+                Mutable recording service.
+            site:
+                Registered site selected for source scanning.
+            progress_callback:
+                Optional observer receiving deterministic scan progress.
+
+        Returns:
+            SourceAuditResult:
+                Deterministic typed source-audit result.
+        """
+        self.sites.append(site)
+        if progress_callback is not None:
+            progress_callback(
+                SourceAuditProgress(
+                    scanned_files=1,
+                    total_files=1,
+                    current_file="source.php",
+                    message="Scanned source.php.",
+                )
+            )
+        return self.result
+
+
+class _RecordingSourceCatalogGenerationService:
+    """Record catalog generation sites and return one deterministic result.
+
+    Attributes:
+        result:
+            Typed source-catalog generation result returned to presentation.
+        sites:
+            Registered sites received from the presentation workflow.
+        cache_settings:
+            Effective cache settings received from the presentation workflow.
+    """
+
+    def __init__(self, result: SourceCatalogGenerationResult) -> None:
+        """Initialize deterministic output and captured site state.
+
+        Args:
+            self:
+                Mutable recording service.
+            result:
+                Typed result returned for each generation request.
+
+        Returns:
+            None:
+                Recording state is initialized.
+        """
+        self.result = result
+        self.sites: list[RegisteredSite] = []
+        self.cache_settings: list[POProcessingCacheSettings] = []
+
+    def generate_missing_entries(
+        self,
+        site: RegisteredSite,
+        cache_settings: POProcessingCacheSettings | None = None,
+        destination_settings: POCatalogDestinationSettings | None = None,
+        progress_callback: Callable[[SourceAuditProgress], None] | None = None,
+    ) -> SourceCatalogGenerationResult:
+        """Capture one site and return deterministic generation output.
+
+        Args:
+            self:
+                Mutable recording service.
+            site:
+                Registered site selected for source-catalog generation.
+            cache_settings:
+                Effective cache settings accepted by the workflow protocol.
+            destination_settings:
+                Effective catalog defaults accepted by the workflow protocol.
+            progress_callback:
+                Optional observer accepted by the workflow protocol.
+
+        Returns:
+            SourceCatalogGenerationResult:
+                Deterministic typed generation result.
+
+        Raises:
+            AssertionError:
+                Raised when presentation omits effective cache settings.
+        """
+        if cache_settings is None:
+            msg = "Expected source-catalog cache settings."
+            raise AssertionError(msg)
+        self.sites.append(site)
+        self.cache_settings.append(cache_settings)
+        return self.result
+
+
+class _FailingSourceCatalogGenerationService:
+    """Raise a controlled source-catalog generation error.
+
+    Attributes:
+        None:
+            This test double is stateless.
+    """
+
+    @staticmethod
+    def generate_missing_entries(
+        site: RegisteredSite,
+        cache_settings: POProcessingCacheSettings | None = None,
+        destination_settings: POCatalogDestinationSettings | None = None,
+        progress_callback: Callable[[SourceAuditProgress], None] | None = None,
+    ) -> SourceCatalogGenerationResult:
+        """Raise a source-audit domain error for one generation request.
+
+        Args:
+            site:
+                Registered site accepted to satisfy the workflow protocol.
+            cache_settings:
+                Effective cache settings accepted by the workflow protocol.
+            destination_settings:
+                Effective catalog defaults accepted by the workflow protocol.
+            progress_callback:
+                Optional observer accepted by the workflow protocol.
+
+        Returns:
+            SourceCatalogGenerationResult:
+                This method never returns a result.
+
+        Raises:
+            SourceAuditError:
+                Always raised to exercise presentation wrapping.
+        """
+        cache_label = "configured" if cache_settings is not None else "missing"
+        destination_label = (
+            "configured" if destination_settings is not None else "missing"
+        )
+        msg = f"catalog generation failed for {site.id} with {cache_label} cache"
+        if destination_label == "missing":
+            msg = f"{msg} and missing catalog defaults"
+        raise SourceAuditError(msg)
+
+
 class FailingFrameworkSyncScopeService:
     """Test helper for FailingFrameworkSyncScopeService.
 
@@ -775,6 +1000,8 @@ def test_management_service_builds_create_state_from_translation_defaults(
         replace(
             build_default_app_settings(database_directory=str(tmp_path)),
             default_project_locale="es_AR,es_ES",
+            default_scan_source_strings=True,
+            default_generate_source_entries=True,
         )
     )
     management = SiteRegistryPresentationManagementService(
@@ -785,6 +1012,8 @@ def test_management_service_builds_create_state_from_translation_defaults(
     create_state = management.build_create_project_editor()
 
     assert create_state.editor.default_locale == "es_AR,es_ES"
+    assert create_state.editor.scan_source_strings is True
+    assert create_state.editor.generate_source_entries is True
 
 
 def test_management_service_builds_create_state_from_translation_compile_defaults(
@@ -1617,6 +1846,262 @@ def test_workflow_service_builds_po_processing_preview(tmp_path: Path) -> None:
     assert "Translation cache: enabled" in preview.summary
 
 
+def test_workflow_service_applies_run_source_scan_override_before_po_processing(
+    tmp_path: Path,
+) -> None:
+    """Run source generation when the execution override enables the preflight.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate preflight metrics and duplicate-effect guards.
+    """
+    repository = InMemorySiteRegistryRepository()
+    site_service = _build_domain_service(repository)
+    site = site_service.create_site(_build_registration(local_path=str(tmp_path)))
+    generation_service = _RecordingSourceCatalogGenerationService(
+        _source_catalog_generation_result()
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=site_service,
+        project_sync_service=SyncStub(),
+        po_processing_service=POProcessingService(
+            repository=PolibPOCatalogRepository()
+        ),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            catalog_generation_service=generation_service,
+        ),
+    )
+
+    preview = workflow.start_po_processing(
+        site.id,
+        _request(
+            "en_US",
+            scan_source_strings=True,
+            generate_source_entries=True,
+        ),
+    )
+
+    generation_site = generation_service.sites[0]
+    assert generation_site.compile_mo is False
+    assert generation_site.use_external_translator is False
+    assert generation_site.use_translation_cache is False
+    assert "Source scan findings: 0" in preview.summary
+    assert "Source PO entries generated: 1" in preview.summary
+
+
+def test_workflow_service_reports_unavailable_enabled_source_scan(
+    tmp_path: Path,
+) -> None:
+    """Report unavailable source generation only when translation requests it.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate the controlled preflight wiring failure.
+    """
+    site_service = _build_domain_service(InMemorySiteRegistryRepository())
+    site = site_service.create_site(
+        _build_registration(
+            local_path=str(tmp_path),
+            scan_source_strings=True,
+            generate_source_entries=True,
+        )
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=site_service,
+        project_sync_service=SyncStub(),
+        po_processing_service=POProcessingService(
+            repository=PolibPOCatalogRepository()
+        ),
+    )
+
+    with pytest.raises(
+        ControlledServiceError,
+        match=r"Source catalog generation is unavailable\.",
+    ):
+        workflow.start_po_processing(site.id)
+
+
+def test_workflow_service_rejects_source_generation_without_scan(
+    tmp_path: Path,
+) -> None:
+    """Reject inconsistent source-generation configuration before PO processing.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate the controlled configuration error.
+    """
+    site_service = _build_domain_service(InMemorySiteRegistryRepository())
+    site = site_service.create_site(
+        _build_registration(
+            local_path=str(tmp_path),
+            generate_source_entries=True,
+        )
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=site_service,
+        project_sync_service=SyncStub(),
+        po_processing_service=POProcessingService(
+            repository=PolibPOCatalogRepository()
+        ),
+    )
+
+    with pytest.raises(
+        ControlledServiceError,
+        match=r"Source PO entry generation requires source scanning\.",
+    ):
+        workflow.start_po_processing(site.id)
+
+
+def test_workflow_service_runs_read_only_source_scan_without_generation(
+    tmp_path: Path,
+) -> None:
+    """Run read-only source scanning when catalog mutation is disabled.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate scan-only execution and summary rendering.
+    """
+    site_service = _build_domain_service(InMemorySiteRegistryRepository())
+    site = site_service.create_site(
+        _build_registration(local_path=str(tmp_path), scan_source_strings=True)
+    )
+    audit_service = _RecordingSourceAuditService(
+        _source_catalog_generation_result().audit
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=site_service,
+        project_sync_service=SyncStub(),
+        po_processing_service=POProcessingService(
+            repository=PolibPOCatalogRepository()
+        ),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            audit_service=audit_service,
+        ),
+    )
+
+    progress_events: list[POProcessingProgress] = []
+
+    preview = workflow.start_po_processing(
+        site.id,
+        progress_callback=progress_events.append,
+    )
+
+    assert audit_service.sites == [site]
+    assert progress_events[0].current_file == "source.php"
+    assert progress_events[0].progress_label == "Source files scanned"
+    assert "Source scan findings: 0" in preview.summary
+    assert "Generate source entries: disabled" in preview.summary
+
+
+def test_workflow_service_reports_unavailable_read_only_source_scan(
+    tmp_path: Path,
+) -> None:
+    """Report unavailable source auditing when scan-only mode is enabled.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate the controlled scan-only wiring failure.
+    """
+    site_service = _build_domain_service(InMemorySiteRegistryRepository())
+    site = site_service.create_site(
+        _build_registration(local_path=str(tmp_path), scan_source_strings=True)
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=site_service,
+        project_sync_service=SyncStub(),
+        po_processing_service=POProcessingService(
+            repository=PolibPOCatalogRepository()
+        ),
+    )
+
+    with pytest.raises(ControlledServiceError, match=r"Source audit is unavailable\."):
+        workflow.start_po_processing(site.id)
+
+
+def test_workflow_service_wraps_read_only_source_scan_failure(tmp_path: Path) -> None:
+    """Wrap scan-only source-audit failures raised during translation preflight.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate the controlled source-audit error boundary.
+    """
+    site_service = _build_domain_service(InMemorySiteRegistryRepository())
+    site = site_service.create_site(
+        _build_registration(local_path=str(tmp_path), scan_source_strings=True)
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=site_service,
+        project_sync_service=SyncStub(),
+        po_processing_service=POProcessingService(
+            repository=PolibPOCatalogRepository()
+        ),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            audit_service=_FailingSourceAuditService(),
+        ),
+    )
+
+    with pytest.raises(ControlledServiceError, match=r"source audit failed"):
+        workflow.start_po_processing(site.id)
+
+
+def test_workflow_service_wraps_enabled_source_scan_failure(tmp_path: Path) -> None:
+    """Wrap source-generation failures raised during translation preflight.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate the controlled source-audit error boundary.
+    """
+    site_service = _build_domain_service(InMemorySiteRegistryRepository())
+    site = site_service.create_site(
+        _build_registration(
+            local_path=str(tmp_path),
+            scan_source_strings=True,
+            generate_source_entries=True,
+        )
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=site_service,
+        project_sync_service=SyncStub(),
+        po_processing_service=POProcessingService(
+            repository=PolibPOCatalogRepository()
+        ),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            catalog_generation_service=_FailingSourceCatalogGenerationService(),
+        ),
+    )
+
+    with pytest.raises(ControlledServiceError, match=r"catalog generation failed"):
+        workflow.start_po_processing(site.id)
+
+
 def test_workflow_service_uses_settings_cache_path_for_po_processing(
     tmp_path: Path,
 ) -> None:
@@ -2444,6 +2929,32 @@ def test_workflow_service_wraps_cache_settings_load_errors() -> None:
 
     with pytest.raises(ControlledServiceError, match=r"Settings load failed\."):
         workflow._build_po_processing_cache_settings(site)
+    with pytest.raises(ControlledServiceError, match=r"Settings load failed\."):
+        workflow._build_catalog_destination_settings()
+
+
+def test_workflow_service_loads_catalog_destination_settings(tmp_path: Path) -> None:
+    """Load explicit catalog destination defaults through presentation wiring.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate successful settings delegation.
+    """
+    settings_service = TomlSettingsService(tmp_path / "settings.toml")
+    settings_service.reset_settings()
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=_build_domain_service(InMemorySiteRegistryRepository()),
+        project_sync_service=SyncStub(),
+        settings_service=settings_service,
+    )
+
+    destination_settings = workflow._build_catalog_destination_settings()
+
+    assert destination_settings == POCatalogDestinationSettings()
 
 
 def test_workflow_service_trusts_remote_host_key_with_explicit_confirmation() -> None:
@@ -2585,6 +3096,328 @@ def test_framework_aware_workflow_service_builds_matched_audit_preview(
     assert audit.status == "completed"
     assert audit.findings_count > 0
     assert "wp-config.php" in audit.findings_summary
+
+
+def test_workflow_service_maps_source_audit_summary(tmp_path: Path) -> None:
+    """Verify workflow service maps source-audit results into audit view state.
+
+    Args:
+        tmp_path:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    project_path = tmp_path / "django-source"
+    project_path.mkdir()
+    (project_path / "manage.py").write_text("print('manage')\n", encoding="utf-8")
+    config_dir = project_path / "config"
+    config_dir.mkdir()
+    (config_dir / "settings.py").write_text("DEBUG = True\n", encoding="utf-8")
+    models_path = project_path / "shop" / "models.py"
+    models_path.parent.mkdir()
+    models_path.write_text(
+        "from django.utils.translation import gettext\n"
+        "title = gettext('Missing source title')\n",
+        encoding="utf-8",
+    )
+    po_path = project_path / "locale" / "es" / "LC_MESSAGES" / "django.po"
+    po_path.parent.mkdir(parents=True)
+    po_path.write_text(
+        'msgid ""\nmsgstr ""\n"Language: es\\n"\n',
+        encoding="utf-8",
+    )
+    repository = InMemorySiteRegistryRepository()
+    service = SiteRegistryService(
+        repository=repository,
+        framework_detection_service=FrameworkDetectionService(
+            registry=FrameworkAdapterRegistry.discover_installed()
+        ),
+        remote_connection_service=_build_remote_connection_service(),
+    )
+    created = service.create_site(
+        _build_registration(framework_type="unknown", local_path=str(project_path))
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=service,
+        project_sync_service=SyncStub(),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            audit_service=SourceAuditService(
+                scanner_registry=SourceAuditScannerRegistry.default(),
+                po_repository=PolibPOCatalogRepository(),
+            ),
+        ),
+    )
+
+    audit = workflow.start_audit(created.id)
+
+    assert audit.status == "completed"
+    assert audit.findings_count == 1
+    assert "Source audit dry-run: enabled" in audit.findings_summary
+    assert "Scanner origins: django" in audit.findings_summary
+    assert "Missing PO entry: Missing source title" in audit.findings_summary
+
+
+def test_workflow_service_maps_empty_source_audit_summary_for_matched_framework(
+    tmp_path: Path,
+) -> None:
+    """Verify matched projects with no findings render an empty source summary.
+
+    Args:
+        tmp_path:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    project_path = tmp_path / "django-empty"
+    project_path.mkdir()
+    (project_path / "manage.py").write_text("print('manage')\n", encoding="utf-8")
+    config_dir = project_path / "config"
+    config_dir.mkdir()
+    (config_dir / "settings.py").write_text("DEBUG = True\n", encoding="utf-8")
+    repository = InMemorySiteRegistryRepository()
+    service = SiteRegistryService(
+        repository=repository,
+        framework_detection_service=FrameworkDetectionService(
+            registry=FrameworkAdapterRegistry.discover_installed()
+        ),
+        remote_connection_service=_build_remote_connection_service(),
+    )
+    created = service.create_site(
+        _build_registration(framework_type="unknown", local_path=str(project_path))
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=service,
+        project_sync_service=SyncStub(),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            audit_service=SourceAuditService(
+                scanner_registry=SourceAuditScannerRegistry.default(),
+                po_repository=PolibPOCatalogRepository(),
+            ),
+        ),
+    )
+
+    audit = workflow.start_audit(created.id)
+
+    assert audit.status == "completed"
+    assert audit.findings_count == 0
+    assert "Scanner origins: none" in audit.findings_summary
+    assert "Findings:" not in audit.findings_summary
+
+
+def test_workflow_service_uses_framework_preview_when_source_audit_has_no_findings(
+    tmp_path: Path,
+) -> None:
+    """Verify unmatched projects with no source findings keep framework preview.
+
+    Args:
+        tmp_path:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    project_path = tmp_path / "generic"
+    project_path.mkdir()
+    (project_path / "README.txt").write_text("generic\n", encoding="utf-8")
+    repository = InMemorySiteRegistryRepository()
+    service = SiteRegistryService(
+        repository=repository,
+        framework_detection_service=FrameworkDetectionService(
+            registry=FrameworkAdapterRegistry.discover_installed()
+        ),
+        remote_connection_service=_build_remote_connection_service(),
+    )
+    created = service.create_site(
+        _build_registration(framework_type="customapp", local_path=str(project_path))
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=service,
+        project_sync_service=SyncStub(),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            audit_service=SourceAuditService(
+                scanner_registry=SourceAuditScannerRegistry.default(),
+                po_repository=PolibPOCatalogRepository(),
+            ),
+        ),
+    )
+
+    audit = workflow.start_audit(created.id)
+
+    assert audit.status == "completed"
+    assert audit.findings_count == 0
+    assert "No supported framework was detected" in audit.findings_summary
+
+
+def test_workflow_service_maps_unmatched_source_audit_findings(
+    tmp_path: Path,
+) -> None:
+    """Verify unmatched projects can still report shared scanner findings.
+
+    Args:
+        tmp_path:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    project_path = tmp_path / "generic-js"
+    project_path.mkdir()
+    (project_path / "checkout.js").write_text(
+        "const label = 'Confirm order';\n",
+        encoding="utf-8",
+    )
+    repository = InMemorySiteRegistryRepository()
+    service = SiteRegistryService(
+        repository=repository,
+        framework_detection_service=FrameworkDetectionService(
+            registry=FrameworkAdapterRegistry.discover_installed()
+        ),
+        remote_connection_service=_build_remote_connection_service(),
+    )
+    created = service.create_site(
+        _build_registration(framework_type="customapp", local_path=str(project_path))
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=service,
+        project_sync_service=SyncStub(),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            audit_service=SourceAuditService(
+                scanner_registry=SourceAuditScannerRegistry.default(),
+                po_repository=PolibPOCatalogRepository(),
+            ),
+        ),
+    )
+
+    audit = workflow.start_audit(created.id)
+
+    assert audit.status == "completed"
+    assert audit.findings_count == 1
+    assert "Framework evidence:" not in audit.findings_summary
+    assert "Hardcoded visible text: Confirm order" in audit.findings_summary
+
+
+def test_workflow_service_uses_framework_preview_without_source_audit_service(
+    tmp_path: Path,
+) -> None:
+    """Verify unmatched projects keep framework preview without source audit.
+
+    Args:
+        tmp_path:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    project_path = tmp_path / "generic-no-source-audit"
+    project_path.mkdir()
+    repository = InMemorySiteRegistryRepository()
+    service = SiteRegistryService(
+        repository=repository,
+        framework_detection_service=FrameworkDetectionService(
+            registry=FrameworkAdapterRegistry.discover_installed()
+        ),
+        remote_connection_service=_build_remote_connection_service(),
+    )
+    created = service.create_site(
+        _build_registration(framework_type="customapp", local_path=str(project_path))
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=service,
+        project_sync_service=SyncStub(),
+    )
+
+    audit = workflow.start_audit(created.id)
+
+    assert audit.status == "completed"
+    assert audit.findings_count == 0
+    assert "No supported framework was detected" in audit.findings_summary
+
+
+def test_workflow_service_wraps_source_audit_errors_for_unmatched_framework(
+    tmp_path: Path,
+) -> None:
+    """Verify unmatched source-audit failures become controlled errors.
+
+    Args:
+        tmp_path:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    project_path = tmp_path / "custom-broken-audit"
+    project_path.mkdir()
+    repository = InMemorySiteRegistryRepository()
+    service = SiteRegistryService(
+        repository=repository,
+        framework_detection_service=FrameworkDetectionService(
+            registry=FrameworkAdapterRegistry.discover_installed()
+        ),
+        remote_connection_service=_build_remote_connection_service(),
+    )
+    created = service.create_site(
+        _build_registration(framework_type="customapp", local_path=str(project_path))
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=service,
+        project_sync_service=SyncStub(),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            audit_service=_FailingSourceAuditService(),
+        ),
+    )
+
+    with pytest.raises(ControlledServiceError, match=r"source audit failed"):
+        workflow.start_audit(created.id)
+
+
+def test_workflow_service_wraps_source_audit_errors_for_matched_framework(
+    tmp_path: Path,
+) -> None:
+    """Verify matched source-audit service failures become controlled errors.
+
+    Args:
+        tmp_path:
+            Value supplied to this callable.
+
+    Returns:
+        value:
+            Structured value returned by this callable.
+    """
+    project_path = tmp_path / "django-broken-audit"
+    project_path.mkdir()
+    (project_path / "manage.py").write_text("print('manage')\n", encoding="utf-8")
+    config_dir = project_path / "config"
+    config_dir.mkdir()
+    (config_dir / "settings.py").write_text("DEBUG = True\n", encoding="utf-8")
+    repository = InMemorySiteRegistryRepository()
+    service = SiteRegistryService(
+        repository=repository,
+        framework_detection_service=FrameworkDetectionService(
+            registry=FrameworkAdapterRegistry.discover_installed()
+        ),
+        remote_connection_service=_build_remote_connection_service(),
+    )
+    created = service.create_site(
+        _build_registration(framework_type="unknown", local_path=str(project_path))
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=service,
+        project_sync_service=SyncStub(),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            audit_service=_FailingSourceAuditService(),
+        ),
+    )
+
+    with pytest.raises(ControlledServiceError, match=r"source audit failed"):
+        workflow.start_audit(created.id)
 
 
 def test_framework_aware_workflow_service_wraps_lookup_errors() -> None:
@@ -2828,6 +3661,8 @@ def test_build_project_detail_without_remote_connection_is_explicit() -> None:
         "Translation cache: enabled | Only fuzzy: disabled | "
         "Dry-run: disabled | Stats only: disabled | "
         "Report inconsistencies: disabled | "
+        "Scan source strings: disabled | "
+        "Generate source entries: disabled | "
         "Remote connection: None"
     )
     assert (
@@ -3012,10 +3847,374 @@ def _build_remote_connection_service() -> RemoteConnectionService:
     )
 
 
+def test_workflow_service_generates_catalog_entries_for_detected_framework(
+    tmp_path: Path,
+) -> None:
+    """Verify catalog generation receives the framework detected from the project.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate framework detection and presentation mapping.
+    """
+    project_path = tmp_path / "django-generation"
+    project_path.mkdir()
+    (project_path / "manage.py").write_text("print('manage')\n", encoding="utf-8")
+    config_dir = project_path / "config"
+    config_dir.mkdir()
+    (config_dir / "settings.py").write_text("DEBUG = True\n", encoding="utf-8")
+    service = _build_domain_service(InMemorySiteRegistryRepository())
+    created = service.create_site(
+        _build_registration(framework_type="unknown", local_path=str(project_path))
+    )
+    generation_service = _RecordingSourceCatalogGenerationService(
+        _source_catalog_generation_result()
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=service,
+        project_sync_service=SyncStub(),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            catalog_generation_service=generation_service,
+        ),
+    )
+
+    summary = workflow.generate_source_audit_entries(created.id)
+
+    assert summary.status == "completed"
+    assert generation_service.sites[0].framework_type == "django"
+
+
+def test_workflow_service_generates_catalog_entries_for_unmatched_framework(
+    tmp_path: Path,
+) -> None:
+    """Verify unmatched projects preserve their configured framework for generation.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate the unmatched detection branch.
+    """
+    project_path = tmp_path / "generic-generation"
+    project_path.mkdir()
+    (project_path / "README.txt").write_text("generic\n", encoding="utf-8")
+    service = _build_domain_service(InMemorySiteRegistryRepository())
+    created = service.create_site(
+        _build_registration(framework_type="customapp", local_path=str(project_path))
+    )
+    generation_service = _RecordingSourceCatalogGenerationService(
+        _source_catalog_generation_result()
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=service,
+        project_sync_service=SyncStub(),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            catalog_generation_service=generation_service,
+        ),
+    )
+
+    workflow.generate_source_audit_entries(created.id)
+
+    assert generation_service.sites[0].framework_type == "customapp"
+
+
+def test_workflow_service_applies_source_generation_execution_overrides(
+    tmp_path: Path,
+) -> None:
+    """Verify source generation applies per-run translation and cache overrides.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate effective run settings passed to generation.
+    """
+    project_path = tmp_path / "override-generation"
+    project_path.mkdir()
+    service = _build_domain_service(InMemorySiteRegistryRepository())
+    created = service.create_site(
+        _build_registration(framework_type="customapp", local_path=str(project_path))
+    )
+    generation_service = _RecordingSourceCatalogGenerationService(
+        _source_catalog_generation_result()
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=service,
+        project_sync_service=SyncStub(),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            catalog_generation_service=generation_service,
+        ),
+    )
+
+    workflow.generate_source_audit_entries(
+        created.id,
+        request=_request(
+            "es",
+            compile_mo=False,
+            use_external_translator=False,
+            use_translation_cache=False,
+            stats_only=True,
+        ),
+    )
+
+    generation_site = generation_service.sites[0]
+    assert generation_site.default_locale == "es"
+    assert generation_site.compile_mo is False
+    assert generation_site.use_external_translator is False
+    assert generation_site.stats_only is True
+    assert generation_service.cache_settings[0].enabled is False
+
+
+def test_workflow_service_reports_unavailable_catalog_generation() -> None:
+    """Verify missing catalog-generation wiring surfaces a controlled error.
+
+    Returns:
+        None:
+            Assertions validate the presentation error boundary.
+    """
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=_build_domain_service(InMemorySiteRegistryRepository()),
+        project_sync_service=SyncStub(),
+    )
+
+    with pytest.raises(
+        ControlledServiceError,
+        match=r"Source catalog generation is unavailable\.",
+    ):
+        workflow.generate_source_audit_entries("missing")
+
+
+def test_workflow_service_wraps_catalog_generation_lookup_failure() -> None:
+    """Verify missing projects surface a controlled generation lookup error.
+
+    Returns:
+        None:
+            Assertions validate the site-registry error boundary.
+    """
+    generation_service = _RecordingSourceCatalogGenerationService(
+        _source_catalog_generation_result()
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=_build_domain_service(InMemorySiteRegistryRepository()),
+        project_sync_service=SyncStub(),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            catalog_generation_service=generation_service,
+        ),
+    )
+
+    with pytest.raises(ControlledServiceError, match=r"missing"):
+        workflow.generate_source_audit_entries("missing")
+
+
+def test_workflow_service_wraps_catalog_generation_domain_failure(
+    tmp_path: Path,
+) -> None:
+    """Verify source-catalog domain failures surface as controlled UI errors.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate the source-audit error boundary.
+    """
+    project_path = tmp_path / "failing-generation"
+    project_path.mkdir()
+    service = _build_domain_service(InMemorySiteRegistryRepository())
+    created = service.create_site(
+        _build_registration(framework_type="customapp", local_path=str(project_path))
+    )
+    workflow = SiteRegistryPresentationWorkflowService(
+        service=service,
+        project_sync_service=SyncStub(),
+        source_audit_workflows=SourceAuditWorkflowDependencies(
+            catalog_generation_service=_FailingSourceCatalogGenerationService(),
+        ),
+    )
+
+    with pytest.raises(
+        ControlledServiceError,
+        match=rf"catalog generation failed for {created.id} with configured cache",
+    ):
+        workflow.generate_source_audit_entries(created.id)
+
+
+def test_source_catalog_generation_summary_maps_success_and_command_output() -> None:
+    """Verify catalog generation success becomes operator-facing audit state.
+
+    Returns:
+        None:
+            Assertions validate generated, skipped, compiled, and command text.
+    """
+    result = _source_catalog_generation_result(
+        catalog_destinations=(
+            POCatalogDestination(
+                locale="es",
+                domain="django",
+                layout="existing",
+                relative_path="locale/es/LC_MESSAGES/django.po",
+                source=POCatalogDestinationSource.EXISTING_CATALOG,
+                create_required=False,
+            ),
+        ),
+        command_results=(
+            SourceCatalogCommandResult(
+                locale="es",
+                domain="django",
+                command=("python", "manage.py", "makemessages"),
+                succeeded=True,
+                detail="stdout=processing locale es",
+            ),
+        ),
+    )
+
+    summary = (
+        site_registry_services._build_source_catalog_generation_summary_view_model(
+            result
+        )
+    )
+
+    assert summary.status == "completed"
+    assert summary.findings_count == 0
+    assert "Generated entries: 1" in summary.findings_summary
+    assert "Skipped entries: 2" in summary.findings_summary
+    assert "Compiled MO files: 1" in summary.findings_summary
+    assert "makemessages commands: 1" in summary.findings_summary
+    assert "Translated entries: 1" in summary.findings_summary
+    assert "Translated from cache: 1" in summary.findings_summary
+    assert "Translated via provider: 0" in summary.findings_summary
+    assert "Catalog destination: locale/es/LC_MESSAGES/django.po" in (
+        summary.findings_summary
+    )
+
+
+def test_source_catalog_generation_summary_maps_failures() -> None:
+    """Verify catalog and MO failures become visible summary state.
+
+    Returns:
+        None:
+            Assertions validate controlled failure rendering.
+    """
+    result = _source_catalog_generation_result(
+        failures=(
+            SourceCatalogGenerationFailure(
+                stage="makemessages",
+                target="es",
+                error_message="stderr=django unavailable",
+            ),
+        ),
+        compilation_failures=(
+            POCompilationFailure(
+                relative_path="locale/es/LC_MESSAGES/django.po",
+                locale="es",
+                mo_path="locale/es/LC_MESSAGES/django.mo",
+                error_message="compile failed",
+            ),
+        ),
+        translation_failures=(
+            POProcessingFailure(
+                relative_path="locale/es/LC_MESSAGES/django.po",
+                locale="es",
+                msgid="Missing title",
+                error_message="provider unavailable",
+            ),
+        ),
+    )
+
+    summary = (
+        site_registry_services._build_source_catalog_generation_summary_view_model(
+            result
+        )
+    )
+
+    assert summary.status == "completed_with_errors"
+    assert summary.findings_count == 3
+    assert "Generation failures:" in summary.findings_summary
+    assert "MO compilation failures:" in summary.findings_summary
+    assert "Translation failures:" in summary.findings_summary
+    assert "msgid 'Missing title'" in summary.findings_summary
+
+
+def _source_catalog_generation_result(
+    *,
+    failures: tuple[SourceCatalogGenerationFailure, ...] = (),
+    command_results: tuple[SourceCatalogCommandResult, ...] = (),
+    compilation_failures: tuple[POCompilationFailure, ...] = (),
+    translation_failures: tuple[POProcessingFailure, ...] = (),
+    catalog_destinations: tuple[POCatalogDestination, ...] = (),
+    **translation_metrics: int,
+) -> SourceCatalogGenerationResult:
+    """Build one typed catalog-generation result for presentation mapping.
+
+    Args:
+        failures:
+            Controlled source catalog failures.
+        command_results:
+            Framework preparation outcomes.
+        compilation_failures:
+            Existing MO compilation failures.
+        translation_failures:
+            Existing shared item-level translation failures.
+        catalog_destinations:
+            Explicit catalogs selected by destination resolution.
+        **translation_metrics:
+            Optional automatic-translation metric overrides.
+
+    Returns:
+        SourceCatalogGenerationResult:
+            Typed presentation mapper fixture.
+    """
+    audit = SourceAuditResult(
+        candidates=(),
+        findings=(),
+        missing_entries=(),
+        summary=SourceAuditSummary.from_findings(
+            candidates=(),
+            findings=(),
+            dry_run=True,
+        ),
+        dry_run=True,
+    )
+    return SourceCatalogGenerationResult(
+        audit=audit,
+        planned_entries=3,
+        generated_entries=1,
+        skipped_entries=2,
+        failed_entries=len(failures) + len(translation_failures),
+        files_written=1,
+        mo_files_compiled=1,
+        failures=failures,
+        command_results=command_results,
+        compilation_failures=compilation_failures,
+        translation_failures=translation_failures,
+        catalog_destinations=catalog_destinations,
+        dry_run=False,
+        translated_entries=translation_metrics.get("translated_entries", 1),
+        entries_translated_from_cache=translation_metrics.get(
+            "entries_translated_from_cache",
+            1,
+        ),
+        entries_translated_from_provider=translation_metrics.get(
+            "entries_translated_from_provider",
+            0,
+        ),
+    )
+
+
 def _build_registration(
     *,
     framework_type: str = "wordpress",
     local_path: str = "/workspace/marketing-site",
+    scan_source_strings: bool = False,
+    generate_source_entries: bool = False,
 ) -> SiteRegistrationInput:
     """Handle build registration.
 
@@ -3024,6 +4223,10 @@ def _build_registration(
             Value supplied to this callable.
         local_path:
             Value supplied to this callable.
+        scan_source_strings:
+            Whether translation runs source generation before PO processing.
+        generate_source_entries:
+            Whether translation persists findings before PO processing.
 
     Returns:
         value:
@@ -3043,6 +4246,8 @@ def _build_registration(
             remote_path="/srv/app",
         ),
         is_active=True,
+        scan_source_strings=scan_source_strings,
+        generate_source_entries=generate_source_entries,
     )
 
 

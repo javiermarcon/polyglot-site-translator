@@ -7,7 +7,6 @@ from collections.abc import Callable
 from kivy.uix.screenmanager import NoTransition, ScreenManager
 
 from polyglot_site_translator.presentation.frontend_shell import FrontendShell
-from polyglot_site_translator.presentation.kivy.screens.audit import AuditScreen
 from polyglot_site_translator.presentation.kivy.screens.dashboard import DashboardScreen
 from polyglot_site_translator.presentation.kivy.screens.po_processing import (
     POProcessingScreen,
@@ -48,7 +47,6 @@ def build_root_widget(
         ProjectDetailScreen(shell=shell, manager_ref=manager),
         ProjectEditorScreen(shell=shell, manager_ref=manager),
         SyncScreen(shell=shell, manager_ref=manager),
-        AuditScreen(shell=shell, manager_ref=manager),
         POProcessingScreen(shell=shell, manager_ref=manager),
         SettingsScreen(
             shell=shell,

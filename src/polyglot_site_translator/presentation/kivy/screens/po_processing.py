@@ -107,7 +107,7 @@ class POProcessingScreen(WorkflowSummaryScreen):
                     f"Status: {state.status}\n"
                     f"Families: {state.processed_families}\n"
                     f"Progress: {state.progress_current}/{state.progress_total}\n"
-                    "Completed entries: "
+                    f"{state.progress_label}: "
                     f"{state.progress_current}/{state.progress_total}\n"
                     f"{current_file_line}"
                     f"{current_entry_line}"
@@ -121,7 +121,7 @@ class POProcessingScreen(WorkflowSummaryScreen):
                     title=f"Translation {state.status}",
                     body=(
                         f"Families: {state.processed_families}\n"
-                        "Completed entries: "
+                        f"{state.progress_label}: "
                         f"{state.progress_current}/{state.progress_total}"
                     ),
                     tone=status_tone_from_workflow_status(state.status),
@@ -131,6 +131,7 @@ class POProcessingScreen(WorkflowSummaryScreen):
             progress_card.add_widget(progress_bar)
             progress_card.add_widget(self._summary_label)
             self._content.add_widget(progress_card)
+        self._add_source_scan_summary()
         self.update_error_label()
         if (
             state is not None
@@ -145,6 +146,28 @@ class POProcessingScreen(WorkflowSummaryScreen):
         ) and self._refresh_event is not None:
             self._refresh_event.cancel()
             self._refresh_event = None
+
+    def _add_source_scan_summary(self) -> None:
+        """Render the latest source-scan summary below translation metrics.
+
+        Args:
+            self:
+                Translation screen reading shell-owned source-scan state.
+
+        Returns:
+            None:
+                A status banner is appended only when source state exists.
+        """
+        state = self._shell.audit_state
+        if state is None:
+            return
+        self._content.add_widget(
+            StatusBanner(
+                title=f"Source scan {state.status}",
+                body=(f"Findings: {state.findings_count}\n{state.findings_summary}"),
+                tone=status_tone_from_workflow_status(state.status),
+            )
+        )
 
     def _refresh_from_clock(self, _dt: float) -> None:
         """Refresh from clock.

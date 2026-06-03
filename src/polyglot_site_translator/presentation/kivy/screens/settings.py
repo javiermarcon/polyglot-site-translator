@@ -37,6 +37,7 @@ from polyglot_site_translator.presentation.kivy.site_editor_form import (
     build_editor_help_card,
     build_editor_information_card,
     build_editor_section_panel,
+    build_editor_toggle_help_card,
     find_option_label,
     find_option_value,
 )
@@ -107,6 +108,8 @@ class SettingsScreen(BaseShellScreen):
         self._default_dry_run_switch: Switch | None = None
         self._default_stats_only_switch: Switch | None = None
         self._default_report_inconsistencies_switch: Switch | None = None
+        self._default_scan_source_strings_switch: Switch | None = None
+        self._default_generate_source_entries_switch: Switch | None = None
         self._database_directory_input: TextInput | None = None
         self._database_filename_input: TextInput | None = None
         self._sync_progress_log_limit_input: TextInput | None = None
@@ -162,6 +165,8 @@ class SettingsScreen(BaseShellScreen):
         self._default_dry_run_switch = None
         self._default_stats_only_switch = None
         self._default_report_inconsistencies_switch = None
+        self._default_scan_source_strings_switch = None
+        self._default_generate_source_entries_switch = None
         self._layout_spec = build_settings_layout_spec(Window.width)
         self._content.add_widget(
             _build_information_card(
@@ -367,6 +372,16 @@ class SettingsScreen(BaseShellScreen):
         form.add_widget(
             self._build_default_report_inconsistencies_field(
                 value=draft.default_report_inconsistencies
+            )
+        )
+        form.add_widget(
+            self._build_default_scan_source_strings_field(
+                value=draft.default_scan_source_strings
+            )
+        )
+        form.add_widget(
+            self._build_default_generate_source_entries_field(
+                value=draft.default_generate_source_entries
             )
         )
         actions = BoxLayout(
@@ -769,8 +784,6 @@ class SettingsScreen(BaseShellScreen):
         """Build default dry run field.
 
         Args:
-            self:
-                Value supplied to this callable.
             value:
                 Value supplied to this callable.
 
@@ -778,24 +791,15 @@ class SettingsScreen(BaseShellScreen):
             value:
                 Structured value returned by this callable.
         """
-        card = _build_field_card(
+        card, self._default_dry_run_switch = build_editor_toggle_help_card(
             title="Default Dry-run Mode",
             help_text=(
                 "Enable preview translation runs that compute changes without "
                 "writing PO or MO files."
             ),
+            row_text="Enable default dry-run mode for new projects.",
+            active=value,
         )
-        row = BoxLayout(
-            orientation="horizontal", spacing=12, size_hint_y=None, height=40
-        )
-        row.add_widget(
-            WrappedLabel(text="Enable default dry-run mode for new projects.")
-        )
-        self._default_dry_run_switch = Switch(
-            active=value, size_hint=(None, None), size=(72, 36)
-        )
-        row.add_widget(self._default_dry_run_switch)
-        card.add_widget(row)
         return card
 
     def _build_default_use_translation_cache_field(
@@ -941,26 +945,15 @@ class SettingsScreen(BaseShellScreen):
             value:
                 Structured value returned by this callable.
         """
-        card = _build_field_card(
+        card, self._default_stats_only_switch = build_editor_toggle_help_card(
             title="Default Stats-only Mode",
             help_text=(
                 "Enable translation runs that collect workflow statistics without "
                 "writing PO or MO files."
             ),
-        )
-        row = BoxLayout(
-            orientation="horizontal", spacing=12, size_hint_y=None, height=40
-        )
-        row.add_widget(
-            WrappedLabel(text="Enable default stats-only mode for new projects.")
-        )
-        self._default_stats_only_switch = Switch(
+            row_text="Enable default stats-only mode for new projects.",
             active=value,
-            size_hint=(None, None),
-            size=(72, 36),
         )
-        row.add_widget(self._default_stats_only_switch)
-        card.add_widget(row)
         return card
 
     def _build_default_report_inconsistencies_field(
@@ -978,26 +971,61 @@ class SettingsScreen(BaseShellScreen):
             value:
                 Structured value returned by this callable.
         """
-        card = _build_field_card(
-            title="Default Inconsistency Reporting",
-            help_text=(
-                "Enable variant inconsistency reporting across translated "
-                "locale families."
-            ),
+        card, self._default_report_inconsistencies_switch = (
+            build_editor_toggle_help_card(
+                title="Default Inconsistency Reporting",
+                help_text=(
+                    "Enable variant inconsistency reporting across translated "
+                    "locale families."
+                ),
+                row_text="Enable inconsistency reporting for new projects.",
+                active=value,
+            )
         )
-        row = BoxLayout(
-            orientation="horizontal", spacing=12, size_hint_y=None, height=40
-        )
-        row.add_widget(
-            WrappedLabel(text="Enable inconsistency reporting for new projects.")
-        )
-        self._default_report_inconsistencies_switch = Switch(
+        return card
+
+    def _build_default_scan_source_strings_field(
+        self, *, value: bool
+    ) -> SurfaceBoxLayout:
+        """Build the default source-scan field for translation workflows.
+
+        Args:
+            value:
+                Current default inherited by new projects.
+
+        Returns:
+            SurfaceBoxLayout:
+                Field card containing the source-scan toggle for this screen.
+        """
+        card, self._default_scan_source_strings_switch = build_editor_toggle_help_card(
+            title="Default Source String Scan",
+            help_text="Scan sources before translating project catalogs.",
+            row_text="Enable source scans for new projects.",
             active=value,
-            size_hint=(None, None),
-            size=(72, 36),
         )
-        row.add_widget(self._default_report_inconsistencies_switch)
-        card.add_widget(row)
+        return card
+
+    def _build_default_generate_source_entries_field(
+        self, *, value: bool
+    ) -> SurfaceBoxLayout:
+        """Build the default source-generation field for translation workflows.
+
+        Args:
+            value:
+                Current default inherited by new projects.
+
+        Returns:
+            SurfaceBoxLayout:
+                Field card containing the source-generation toggle.
+        """
+        card, self._default_generate_source_entries_switch = (
+            build_editor_toggle_help_card(
+                title="Default Source PO Entry Generation",
+                help_text="Persist scanned missing strings before translating.",
+                row_text="Generate PO entries for new projects.",
+                active=value,
+            )
+        )
         return card
 
     def _database_file_browse_hint(self) -> str:
@@ -1601,6 +1629,20 @@ class SettingsScreen(BaseShellScreen):
                 updated_draft,
                 default_report_inconsistencies=(
                     self._default_report_inconsistencies_switch.active
+                ),
+            )
+        if self._default_scan_source_strings_switch is not None:
+            updated_draft = replace(
+                updated_draft,
+                default_scan_source_strings=(
+                    self._default_scan_source_strings_switch.active
+                ),
+            )
+        if self._default_generate_source_entries_switch is not None:
+            updated_draft = replace(
+                updated_draft,
+                default_generate_source_entries=(
+                    self._default_generate_source_entries_switch.active
                 ),
             )
         return updated_draft

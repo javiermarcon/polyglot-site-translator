@@ -8,6 +8,7 @@ from typing import NoReturn, Protocol, cast
 
 from features.steps.decorators import given, then, when
 from features.steps.resources import (
+    LocalOnlySiteOptions,
     ManagedTemporaryDirectory,
     ftp_site_editor,
     local_only_site_editor,
@@ -520,8 +521,8 @@ def step_remove_remote_connection(context: object) -> None:
         replace(
             local_only_site_editor(
                 name="Marketing Site",
-                framework_type="wordpress",
                 local_path="/workspace/marketing-site-v2",
+                options=LocalOnlySiteOptions(framework_type="wordpress"),
             ),
             site_id=typed_context.created_site_id,
             compile_mo=True,

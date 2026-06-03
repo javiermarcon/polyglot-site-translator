@@ -195,7 +195,7 @@ Current UI behavior for sync mode:
 - the resolved scope can include localization-relevant paths and exclude framework-specific artifacts such as virtualenvs or bytecode caches
 - the project editor renders the resolved rule catalog, allows enabling/disabling individual rules, and persists additional project-specific include/exclude overrides without moving scope logic into Kivy
 - shared global sync rules, framework sync rules and the optional `use_gitignore_rules` toggle are persisted in SQLite for runtime sync scope resolution while the UI remains a typed editor of that persisted state
-- general application settings persist `default_project_locale`, `default_compile_mo`, `default_use_external_translator`, `default_use_translation_cache`, `translation_cache_path`, `default_only_fuzzy`, `default_dry_run`, `default_stats_only`, and `default_report_inconsistencies` in a dedicated translation section; create-project flows seed their initial translation draft from those persisted values; the project editor keeps general-only fields separate from translation/remote/sync sections while preserving the draft across tab switches; and the pre-run translation popup can override `.mo` compilation, external-translator usage, translation-cache usage, `only_fuzzy`, and execution-mode flags for the current execution
+- general application settings persist `default_project_locale`, `default_compile_mo`, `default_use_external_translator`, `default_use_translation_cache`, `translation_cache_path`, `default_only_fuzzy`, `default_dry_run`, `default_stats_only`, `default_report_inconsistencies`, `default_scan_source_strings`, and `default_generate_source_entries` in a dedicated translation section; create-project flows seed their initial translation draft from those persisted values; the project editor keeps general-only fields separate from translation/remote/sync sections while preserving the draft across tab switches; and the pre-run translation popup can override `.mo` compilation, external-translator usage, translation-cache usage, source scanning, source-catalog generation, `only_fuzzy`, and execution-mode flags for the current execution
 
 Not yet implemented in this stage:
 
@@ -269,7 +269,7 @@ Current implemented PO stage:
 - progress events expose completed-vs-total untranslated entries so the UI progress bar reflects resolved gettext lines instead of processed families
 - UI workflow wiring through `ProjectWorkflowService.start_po_processing` without embedding PO logic in Kivy screens
 - the visible Kivy action is now a generic `Translate` flow; the pre-run popup can override the selected locales and all effective translation toggles for that execution
-- translation behavior is configured at three levels: general settings defaults, persisted project settings, and per-run popup overrides, including `only_fuzzy`
+- translation behavior is configured at three levels: general settings defaults, persisted project settings, and per-run popup overrides, including `only_fuzzy`, opt-in source scanning, and separate opt-in source-catalog generation
 
 ### 4. Framework adapters / plugins
 
@@ -302,7 +302,7 @@ Extension rule:
 
 ### 5. Source auditing
 
-Responsible for scanning source files such as:
+Responsible for dry-run scanning and PO comparison over source files such as:
 
 - `.php`
 - `.py`
@@ -317,11 +317,57 @@ Responsible for scanning source files such as:
 for:
 
 - hardcoded strings
-- gettext misuse
-- localization candidates
-- textdomain or equivalent domain issues
-- JSON i18n files
-- template override or customization candidates where relevant
+- gettext/i18n calls missing from discovered `.po` catalogs
+- localization candidates that are visible in source but not reflected in PO
+  catalogs
+
+Current implemented source-audit slice:
+
+- source scanning is presented inside the Translation workflow; the
+  `scan_source_strings` and `generate_source_entries` options are inherited
+  from general settings into project settings and may be overridden by the
+  pre-run Translate popup
+- `domain/source_audit/` defines typed source locations, candidates, findings,
+  missing-translation entries, summaries, and explicit scan errors
+- `services/source_audit.py` orchestrates scanners and the shared PO repository
+  without writing `.po`, translating entries, or compiling `.mo`
+- `services/source_catalog_generation.py` applies reviewed missing entries
+  through shared PO persistence, preserves existing translations, honors
+  dry-run and stats-only, then delegates opt-in automatic translation to the
+  existing shared PO-processing service so cache, provider, partial-failure,
+  token-skip, and MO-compilation behavior remain centralized
+- `services/po_catalog_destination.py` resolves one typed PO destination per
+  locale: compatible existing catalogs win, followed by project override,
+  framework default, and global default; missing catalogs are created only
+  from an explicit policy with `allow_create`
+- `infrastructure/settings.py` persists global and framework destination
+  defaults in TOML, while `infrastructure/site_registry_sqlite.py` persists
+  the optional project override
+- `infrastructure/po_generation.py` isolates Django catalog preparation behind
+  a strategy: Django runs bounded per-locale `manage.py makemessages` commands
+  from the project root, while WordPress and Flask use shared PO insertion only
+- `adapters/django_source_audit.py` detects Django gettext/gettext_lazy/`_`
+  calls, `verbose_name`, `help_text`, and hardcoded template text
+- `adapters/wordpress_source_audit.py` detects common WordPress gettext
+  helpers and hardcoded PHP/template text
+- `adapters/flask_source_audit.py` detects Flask/Babel gettext helpers and
+  hardcoded Jinja text
+- `adapters/javascript_source_audit.py` detects visible JavaScript strings
+  while the shared false-positive policy skips URLs, selectors, slugs, IDs,
+  class names, import paths, environment variable names, numbers, empty
+  strings, tokens, and technical placeholders
+- `ProjectWorkflowService.start_audit` maps the dry-run result into the
+  source-scan summary rendered by Translation; Kivy screens still only render
+  prepared state
+- the background Translate entrypoint selects read-only scanning or typed
+  generation; Kivy owns no parsing, persistence, subprocess, or compilation
+  logic
+- source scanning emits per-file progress snapshots through the
+  background Translate callback; the WordPress scanner traverses and reads
+  each accepted PHP/template source once before publishing its snapshot
+- shared JavaScript source scanning uses cooperative incremental literal
+  parsing for long assets, avoiding whole-line regex stalls without omitting
+  accepted source files
 
 ### 6. Reporting
 

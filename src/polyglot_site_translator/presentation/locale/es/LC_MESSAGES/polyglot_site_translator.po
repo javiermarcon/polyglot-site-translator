@@ -783,3 +783,6 @@ msgstr "completado con errores"
 
 msgid "Running translation workflow for locales: "
 msgstr "Ejecutando flujo de traduccion para idiomas: "
+
+msgid "Scan Source Strings"
+msgstr "Escanear textos fuente"

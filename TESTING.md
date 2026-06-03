@@ -282,6 +282,42 @@ Test:
 - file/line attribution
 - classification correctness
 
+### If changing source-audit catalog generation
+
+Test:
+
+- reviewed missing-entry insertion without overwriting existing translations
+- duplicate detection and metadata preservation
+- context and plural entry handling
+- dry-run skipping PO writes, framework commands, and MO compilation
+- Django `manage.py makemessages` locale/domain arguments, project working
+  directory, timeout, missing script, subprocess failure, and controlled output
+- WordPress and Flask isolation from Django extraction commands
+- destination resolution precedence: compatible existing catalog, project
+  override, framework default, then global default
+- WordPress and Flask missing-catalog creation only from explicit defaults
+- structured missing-destination errors when no compatible catalog or explicit
+  default exists
+- dry-run destination previews without catalog creation
+- structured partial-failure reporting without aborting shared insertion
+- reuse of the existing MO compilation resolver after persisted changes
+- opt-in delegation to shared PO processing after insertion
+- cache hits that avoid provider calls and item-level provider failures that
+  preserve successfully generated entries
+- project flags and per-run overrides for external translation and cache usage
+- opt-in source-scan preflight inheritance through general defaults, persisted
+  project settings, and per-run Translate popup overrides
+- separate opt-in source-generation inheritance through the same three levels
+- background Translate ownership of scan-only and mutating source preflights,
+  with per-file progress snapshots and without a separate Audit screen
+- source-scan tests for long JavaScript assets that must remain scanned while
+  reporting progress through the background Translate surface
+- dry-run and stats-only isolation from writes, provider calls, cache writes,
+  framework commands, and MO compilation
+- reuse of the shared technical-token skip policy instead of a generation-only
+  translation loop
+- presentation summaries without parsing or persistence logic in Kivy
+
 ### If changing adapters/plugins
 
 Test:

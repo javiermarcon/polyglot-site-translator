@@ -69,13 +69,6 @@ def _build_dashboard_state() -> DashboardStateViewModel:
                 ),
             ),
             DashboardSectionViewModel(
-                key="audit",
-                title="Audit",
-                description=(
-                    "Review upcoming localization scans and findings summaries."
-                ),
-            ),
-            DashboardSectionViewModel(
                 key="po-processing",
                 title="Translation",
                 description=(
@@ -248,6 +241,8 @@ class FrontendShell:
                 dry_run=detail.dry_run,
                 stats_only=detail.stats_only,
                 report_inconsistencies=detail.report_inconsistencies,
+                scan_source_strings=detail.scan_source_strings,
+                generate_source_entries=detail.generate_source_entries,
             )
             self.latest_error = None
         except ControlledServiceError as error:
@@ -414,12 +409,21 @@ class FrontendShell:
         self.latest_error = None
         self.start_sync_async()
 
-    def start_audit(self) -> None:
-        """Trigger audit through the workflow contract.
+    def start_audit(
+        self,
+        *,
+        generate_entries: bool = False,
+        request: TranslationWorkflowRequestViewModel | None = None,
+    ) -> None:
+        """Trigger audit preview or reviewed PO generation through workflows.
 
         Args:
             self:
                 Value supplied to this callable.
+            generate_entries:
+                Whether reviewed missing gettext entries should be persisted.
+            request:
+                Optional per-run translation option overrides for generation.
 
         Returns:
             value:
@@ -427,7 +431,15 @@ class FrontendShell:
         """
         project_id = self._require_project_id()
         try:
-            self.audit_state = self.services.workflows.start_audit(project_id)
+            if generate_entries:
+                self.audit_state = (
+                    self.services.workflows.generate_source_audit_entries(
+                        project_id,
+                        request=request,
+                    )
+                )
+            else:
+                self.audit_state = self.services.workflows.start_audit(project_id)
             self.latest_error = None
         except ControlledServiceError as error:
             self.audit_state = AuditSummaryViewModel(
@@ -436,7 +448,7 @@ class FrontendShell:
                 findings_summary=str(error),
             )
             self.latest_error = str(error)
-        self._set_route(RouteName.AUDIT, project_id=project_id)
+        self._set_route(RouteName.PO_PROCESSING, project_id=project_id)
 
     def start_po_processing(self, locales: str | None = None) -> None:
         """Trigger PO processing through the workflow contract.
@@ -1196,6 +1208,8 @@ class FrontendShell:
                 dry_run=detail.dry_run,
                 stats_only=detail.stats_only,
                 report_inconsistencies=detail.report_inconsistencies,
+                scan_source_strings=detail.scan_source_strings,
+                generate_source_entries=detail.generate_source_entries,
             )
             self.latest_error = None
         except ControlledServiceError as error:
@@ -1240,6 +1254,8 @@ class FrontendShell:
                 dry_run=detail.dry_run,
                 stats_only=detail.stats_only,
                 report_inconsistencies=detail.report_inconsistencies,
+                scan_source_strings=detail.scan_source_strings,
+                generate_source_entries=detail.generate_source_entries,
             )
             self.latest_error = None
         except ControlledServiceError as error:
@@ -1582,6 +1598,7 @@ class FrontendShell:
             ),
             current_file=event.current_file,
             current_entry=event.current_entry,
+            progress_label=event.progress_label,
         )
 
     def surface_unhandled_runtime_error(

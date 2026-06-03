@@ -103,6 +103,8 @@ def test_project_editor_screen_saves_new_projects_and_can_return_to_projects() -
     editor_screen._dry_run_switch.active = True
     editor_screen._stats_only_switch.active = True
     editor_screen._report_inconsistencies_switch.active = True
+    editor_screen._scan_source_strings_switch.active = True
+    editor_screen._generate_source_entries_switch.active = True
     editor_screen._select_project_editor_section("remote")
     editor_screen._connection_type_spinner.text = "FTP"
     editor_screen._remote_host_input.text = "ftp.example.com"
@@ -130,6 +132,14 @@ def test_project_editor_screen_saves_new_projects_and_can_return_to_projects() -
     assert "Stats only: enabled" in shell.project_detail_state.configuration_summary
     assert (
         "Report inconsistencies: enabled"
+        in shell.project_detail_state.configuration_summary
+    )
+    assert (
+        "Scan source strings: enabled"
+        in shell.project_detail_state.configuration_summary
+    )
+    assert (
+        "Generate source entries: enabled"
         in shell.project_detail_state.configuration_summary
     )
 

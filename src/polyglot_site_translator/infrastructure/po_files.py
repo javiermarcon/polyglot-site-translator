@@ -19,6 +19,13 @@ from polyglot_site_translator.domain.po_processing.models import (
     POEntryId,
     POFileData,
 )
+from polyglot_site_translator.domain.source_audit.catalog_destinations import (
+    POCatalogDestination,
+)
+from polyglot_site_translator.domain.source_audit.models import (
+    SourceCatalogEntryDraft,
+    SourceCatalogWriteResult,
+)
 
 _LOCALE_PATTERN = re.compile(
     r"^[a-z]{2,3}(?:[_-][A-Za-z0-9]{2,8}){0,4}(?:@[A-Za-z0-9_]+)?$"
@@ -149,6 +156,117 @@ class PolibPOCatalogRepository(POCatalogRepository):
             msg = f"PO file '{path}' could not be compiled to MO '{mo_path}'."
             raise POProcessingCompilationError(msg) from error
 
+    @staticmethod
+    def add_entries(
+        *,
+        files: tuple[POFileData, ...],
+        entries: tuple[SourceCatalogEntryDraft, ...],
+    ) -> SourceCatalogWriteResult:
+        """Append missing source-audit entries without changing existing entries.
+
+        Args:
+            files:
+                Target PO catalogs selected by the generation service.
+            entries:
+                Normalized gettext entries requested for insertion.
+
+        Returns:
+            SourceCatalogWriteResult:
+                Generated, skipped, and written catalog counts.
+
+        Raises:
+            POProcessingInfrastructureError:
+                Raised when one target catalog cannot be loaded or saved.
+        """
+        generated_entries = skipped_entries = 0
+        written_paths: list[str] = []
+        for file_data in files:
+            path = Path(file_data.source_path)
+            try:
+                po_file = polib.pofile(str(path))
+            except (OSError, UnicodeDecodeError) as error:
+                msg = f"PO file '{path}' could not be loaded for entry generation."
+                raise POProcessingInfrastructureError(msg) from error
+            file_changed = False
+            for entry in entries:
+                if _find_polib_entry(po_file, entry) is not None:
+                    skipped_entries += 1
+                    continue
+                po_file.append(
+                    _polib_entry_from_draft(entry, nplurals=file_data.nplurals)
+                )
+                generated_entries += 1
+                file_changed = True
+            if not file_changed:
+                continue
+            try:
+                po_file.save(str(path))
+            except OSError as error:
+                msg = f"PO file '{path}' could not be saved after entry generation."
+                raise POProcessingInfrastructureError(msg) from error
+            written_paths.append(file_data.relative_path)
+        return SourceCatalogWriteResult(
+            generated_entries=generated_entries,
+            skipped_entries=skipped_entries,
+            files_written=len(written_paths),
+            written_relative_paths=tuple(written_paths),
+        )
+
+    def create_catalog(
+        self,
+        *,
+        workspace_root: Path,
+        destination: POCatalogDestination,
+    ) -> POFileData:
+        """Create one explicitly authorized empty PO catalog.
+
+        Args:
+            self:
+                Repository implementing catalog persistence.
+            workspace_root:
+                Project workspace receiving the new file.
+            destination:
+                Validated destination authorizing catalog creation.
+
+        Returns:
+            POFileData:
+                Parsed domain model for the created catalog.
+
+        Raises:
+            POProcessingInfrastructureError:
+                Raised when the destination is unsafe or cannot be persisted.
+        """
+        workspace = workspace_root.resolve()
+        path = (workspace / destination.relative_path).resolve()
+        if (
+            not path.is_relative_to(workspace)
+            or path.suffix != ".po"
+            or not destination.create_required
+        ):
+            msg = (
+                f"PO catalog destination '{destination.relative_path}' is not "
+                "an authorized project-relative creation target."
+            )
+            raise POProcessingInfrastructureError(msg)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.exists():
+                po_file = polib.POFile()
+                po_file.metadata = {
+                    "Content-Type": "text/plain; charset=UTF-8",
+                    "Language": destination.locale,
+                    "Plural-Forms": "nplurals=2; plural=(n != 1);",
+                }
+                po_file.save(str(path))
+        except OSError as error:
+            msg = f"PO catalog '{path}' could not be created."
+            raise POProcessingInfrastructureError(msg) from error
+        for file_data in self.discover_po_files(workspace):
+            if file_data.relative_path == destination.relative_path:
+                return file_data
+        msg = f"Created PO catalog '{path}' could not be rediscovered."
+        raise POProcessingInfrastructureError(msg)
+
 
 def _domain_msgstr_plural_from_polib(entry: polib.POEntry) -> dict[str, str]:
     """Map polib plural translations to domain ``dict[str, str]``.
@@ -174,6 +292,61 @@ def _domain_msgstr_plural_from_polib(entry: polib.POEntry) -> dict[str, str]:
         return {}
     msg = f"Unexpected msgstr_plural type (msgid={entry.msgid!r}): {type(raw).__name__}"
     raise TypeError(msg)
+
+
+def _find_polib_entry(
+    po_file: polib.POFile,
+    entry: SourceCatalogEntryDraft,
+) -> polib.POEntry | None:
+    """Return existing polib entry matching one source-audit draft.
+
+    Args:
+        po_file:
+            Parsed PO catalog.
+        entry:
+            Source-audit entry requested for insertion.
+
+    Returns:
+        polib.POEntry | None:
+            Existing matching entry or ``None``.
+    """
+    existing = po_file.find(entry.msgid, msgctxt=entry.context or False)
+    if existing is None:
+        return None
+    if (existing.msgid_plural or None) != entry.msgid_plural:
+        return None
+    return existing
+
+
+def _polib_entry_from_draft(
+    entry: SourceCatalogEntryDraft,
+    *,
+    nplurals: int,
+) -> polib.POEntry:
+    """Build untranslated polib entry while preserving gettext identity.
+
+    Args:
+        entry:
+            Source-audit entry requested for insertion.
+        nplurals:
+            Number of empty plural forms required by target catalog metadata.
+
+    Returns:
+        polib.POEntry:
+            New untranslated PO entry.
+    """
+    if entry.msgid_plural is None:
+        return polib.POEntry(
+            msgctxt=entry.context,
+            msgid=entry.msgid,
+            msgstr="",
+        )
+    return polib.POEntry(
+        msgctxt=entry.context,
+        msgid=entry.msgid,
+        msgid_plural=entry.msgid_plural,
+        msgstr_plural=dict.fromkeys(range(nplurals), ""),
+    )
 
 
 def _entry_from_polib(entry: polib.POEntry) -> POEntryData:

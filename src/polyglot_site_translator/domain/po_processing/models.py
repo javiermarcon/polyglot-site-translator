@@ -283,6 +283,8 @@ class POProcessingProgress:
             Documented attribute exposed by this type.
         current_entry:
             Documented attribute exposed by this type.
+        progress_label:
+            Operator-facing label for the current progress units.
     """
 
     processed_families: int
@@ -295,6 +297,7 @@ class POProcessingProgress:
     message: str
     current_file: str | None = None
     current_entry: str | None = None
+    progress_label: str = "Completed entries"
 
 
 @dataclass(frozen=True)
