@@ -379,6 +379,8 @@ Presentation owns:
 
 - rendering
 - interaction
+- confirmed project-registry deletion requests; services remove the local
+  registry record and do not delete workspace files
 - workflow triggering
 - user-facing progress state
 - controlled display of errors and partial results

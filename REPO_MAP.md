@@ -280,6 +280,10 @@ Current frontend base:
 - `polyglot_site_translator/presentation/kivy/widgets/actions.py`
   Reusable primary, secondary, destructive, and icon-button styling helpers.
 
+- `polyglot_site_translator/presentation/kivy/widgets/confirmation_dialog.py`
+  Reusable Kivy confirmation popup for destructive actions such as removing a
+  project from the local registry.
+
 - `polyglot_site_translator/presentation/kivy/widgets/forms.py`
   Reusable labeled field rows, help text, validation messages, and grouped form sections.
 

@@ -201,6 +201,13 @@ Current adapter entrypoints:
 - `polyglot_site_translator.services.framework_detection.FrameworkDetectionService.detect_project`
 - `polyglot_site_translator.services.framework_detection.FrameworkDetectionService.list_supported_frameworks`
 
+Current presentation registry entrypoints:
+
+- `polyglot_site_translator.presentation.contracts.ProjectRegistryManagementService.delete_project`
+- `polyglot_site_translator.presentation.frontend_shell.FrontendShell.delete_project`
+- `polyglot_site_translator.presentation.site_registry_services.SiteRegistryPresentationManagementService.delete_project`
+- `polyglot_site_translator.presentation.kivy.widgets.confirmation_dialog.open_confirmation_dialog`
+
 ---
 
 ## Domain entrypoints

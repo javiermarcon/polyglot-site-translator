@@ -383,6 +383,26 @@ class ProjectRegistryManagementService(Protocol):
         """
         raise NotImplementedError
 
+    def delete_project(self, project_id: str) -> None:
+        """Delete a project registry record selected from the project list.
+
+        Args:
+            self:
+                Concrete management service implementation.
+            project_id:
+                Persisted project identifier to delete.
+
+        Returns:
+            None:
+                The selected project is removed from the backing registry.
+
+        Raises:
+            NotImplementedError:
+                Raised by the protocol declaration; concrete services implement
+                this operation.
+        """
+        raise NotImplementedError
+
     def test_remote_connection(
         self,
         editor: SiteEditorViewModel,

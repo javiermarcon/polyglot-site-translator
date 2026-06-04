@@ -34,6 +34,8 @@ El repositorio está en una etapa temprana y hoy incluye principalmente:
 - persistencia real en TOML para settings generales de la app
 - persistencia real en TOML para `Translation Settings`, incluyendo `default_project_locale`, `default_compile_mo`, `default_use_external_translator`, `default_use_translation_cache`, `translation_cache_path`, `default_only_fuzzy`, `default_dry_run`, `default_stats_only`, `default_report_inconsistencies`, `default_scan_source_strings` y `default_generate_source_entries` usados por nuevos proyectos
 - persistencia real en SQLite para `site_registry`
+- eliminación confirmada de proyectos desde la lista de Projects, quitando solo
+  el registro local y sin borrar archivos del proyecto en disco
 - persistencia real en SQLite para reglas compartidas de sync (`global`/`framework` + `use_gitignore_rules`)
 - configuración general de la app para definir `database_directory` y `database_filename`
 - cifrado local reversible para persistir passwords remotos encriptados en SQLite
@@ -204,7 +206,9 @@ La UI no debe hablar directamente con:
 La base actual del frontend incluye:
 
 - Home / Dashboard como punto de entrada
-- Projects / Sites List para listar proyectos persistidos en SQLite
+- Projects / Sites List para listar proyectos persistidos en SQLite, con acción
+  de eliminación confirmada que quita registros sin borrar archivos del
+  workspace
 - Project / Site Detail con lectura real del registry persistido y metadata de detección de framework
 - Project Editor con secciones (`General Settings`, `Translation Settings`, `Remote Connection Settings`, `Sync Settings`); la pestaña `General Settings` quedó acotada a metadatos generales (`name`, `framework`, `local_path`, `is_active`), mientras que locale, preferencias `Compile MO Files`, `Use External Translator`, `Use Translation Cache`, `Only Fuzzy Entries`, `Dry-run`, `Stats Only` y `Report Inconsistencies`, conexión remota y sync se editan solo en sus pestañas específicas. El editor mantiene el draft al cambiar de sección, usa combo dinámico de framework, combo dinámico de tipo de conexión remota, switch persistido para elegir `Use Adapter Sync Filters`, catálogo visible del scope resuelto y editor de reglas adicionales por proyecto; la contraseña remota incluye un control tipo “ojo” para mostrar u ocultar el texto mientras se edita
 - acción "Test Connection" en el editor, resuelta por servicios y con resultado estructurado en pantalla; si el error es `unknown_ssh_host_key`, se ofrece el mismo popup de confianza de host key que en sync y se puede reintentar el test con TOFU en `known_hosts`

@@ -133,6 +133,7 @@ class FrontendShell:
     sync_progress_state: SyncProgressStateViewModel | None
     navigation_menu: NavigationMenuStateViewModel
     latest_error: str | None
+    delete_project: Callable[[str], None]
 
     def __init__(self, router: FrontendRouter, services: FrontendServices) -> None:
         """Initialize shell state, service dependencies, and workflow locks.
@@ -170,6 +171,7 @@ class FrontendShell:
         self._active_sync_thread: Thread | None = None
         self._po_processing_lock = Lock()
         self._active_po_processing_thread: Thread | None = None
+        self.delete_project = self._delete_project
 
     def open_dashboard(self) -> None:
         """Open the dashboard route.
@@ -249,6 +251,32 @@ class FrontendShell:
             self.project_detail_state = None
             self.latest_error = str(error)
         self._set_route(RouteName.PROJECT_DETAIL, project_id=project_id)
+
+    def _delete_project(self, project_id: str) -> None:
+        """Delete one project and refresh the visible project list.
+
+        Args:
+            self:
+                Current presentation shell.
+            project_id:
+                Persisted project identifier selected by the operator.
+
+        Returns:
+            None:
+                Shell state is refreshed and routed back to the project list.
+        """
+        try:
+            self.services.registry.delete_project(project_id)
+            self._clear_deleted_project_state(project_id)
+            projects = self.services.catalog.list_projects()
+            self.projects_state = ProjectsStateViewModel(
+                projects=projects,
+                empty_message=("No projects registered yet." if not projects else None),
+            )
+            self.latest_error = None
+        except ControlledServiceError as error:
+            self.latest_error = str(error)
+        self._set_route(RouteName.PROJECTS)
 
     def start_sync(self) -> None:
         """Trigger sync through the workflow contract.
@@ -1913,6 +1941,32 @@ class FrontendShell:
         self.router.go_to(route_name, project_id=project_id)
         self._refresh_navigation_menu(is_open=False)
         self._persist_last_opened_screen(route_name)
+
+    def _clear_deleted_project_state(self, project_id: str) -> None:
+        """Clear selected-project state when that project was deleted.
+
+        Args:
+            self:
+                Current presentation shell.
+            project_id:
+                Persisted project identifier that was removed.
+
+        Returns:
+            None:
+                Project-specific workflow summaries are cleared when they
+                belong to the deleted project selection.
+        """
+        current_project_id = None
+        if self.project_detail_state is not None:
+            current_project_id = self.project_detail_state.project.id
+        if current_project_id != project_id:
+            return
+        self.project_detail_state = None
+        self.sync_state = None
+        self.audit_state = None
+        self.po_processing_state = None
+        self.sync_progress_state = None
+        self.project_editor_state = None
 
     def _refresh_navigation_menu(self, *, is_open: bool) -> None:
         """Refresh navigation menu.

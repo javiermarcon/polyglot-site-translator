@@ -28,6 +28,8 @@ The repository is in an early but functional stage. It currently includes:
   `default_stats_only`, `default_report_inconsistencies`, and
   `default_scan_source_strings`, and `default_generate_source_entries`
 - SQLite-backed `site_registry` persistence
+- confirmed project deletion from the Projects list, removing only the local
+  registry entry and leaving project files on disk untouched
 - SQLite-backed shared sync rules (`global` / `framework`) and
   `use_gitignore_rules`
 - configurable SQLite database directory and filename
@@ -206,7 +208,8 @@ The UI must not talk directly to:
 The frontend includes:
 
 - Dashboard as the main entry point
-- Projects list backed by persisted SQLite records
+- Projects list backed by persisted SQLite records, including a confirmed
+  delete action for removing registry entries without deleting workspace files
 - Project Detail enriched with framework detection metadata
 - Project Editor with `General Settings`, `Translation Settings`,
   `Remote Connection Settings`, and `Sync Settings`

@@ -214,6 +214,9 @@ The frontend baseline now also includes:
 - startup loading of persisted theme, window size, and safe remembered screens
 - responsive settings layout rules so narrow windows switch to a stacked compact layout
 - a first real `site_registry` subsystem backed by SQLite
+- confirmed deletion of project registry entries from the Projects screen;
+  workspace files are not removed and Kivy delegates the mutation to the shell
+  and registry service
 - a real optional `remote_connections` subsystem with a discoverable provider registry
 - explicit domain models, contracts, and errors for site registry CRUD
 - explicit typed descriptors and structured connection-test results for remote connections

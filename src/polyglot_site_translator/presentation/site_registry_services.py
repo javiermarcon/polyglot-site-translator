@@ -581,6 +581,32 @@ class SiteRegistryPresentationManagementService(ProjectRegistryManagementService
             raise ControlledServiceError(str(error)) from error
         return _build_project_detail(site, detection_result)
 
+    def delete_project(self, project_id: str) -> None:
+        """Delete a persisted project registry record.
+
+        Args:
+            self:
+                Presentation management adapter.
+            project_id:
+                Persisted site/project identifier selected by the operator.
+
+        Returns:
+            None:
+                The backing site registry no longer contains the project.
+
+        Raises:
+            ControlledServiceError:
+                Raised when persistence or lookup errors occur.
+        """
+        try:
+            self._service.delete_site(project_id)
+        except (
+            SiteRegistryNotFoundError,
+            SiteRegistryConfigurationError,
+            SiteRegistryPersistenceError,
+        ) as error:
+            raise ControlledServiceError(str(error)) from error
+
     def test_remote_connection(
         self,
         editor: SiteEditorViewModel,

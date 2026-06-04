@@ -53,6 +53,14 @@ Feature: SQLite-backed site registry management
     And the operator opens the projects list
     Then the projects list shows the persisted SQLite site
 
+  Scenario: Delete a persisted site from the projects list
+    Given the frontend shell is wired with SQLite-backed site registry services
+    And a site has been registered in the SQLite registry
+    When the operator opens the projects list
+    And the operator deletes the persisted site from the projects list
+    Then the projects list is empty
+    And opening the deleted project reports a controlled site registry error
+
   Scenario: Update a persisted SQLite site
     Given the frontend shell is wired with SQLite-backed site registry services
     And a site has been registered in the SQLite registry

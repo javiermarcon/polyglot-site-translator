@@ -156,7 +156,9 @@ Current first real implementation:
 - `infrastructure/site_secrets.py` and `infrastructure/site_registry_sqlite.py` treat corrupted encrypted secrets as explicit persistence failures rather than leaking decoding errors
 - `infrastructure/remote_connections/` owns discoverable remote connection providers, transport-specific connectivity checks, and typed operation errors for dependency, transport, listing, download, directory, and upload failures
 - `infrastructure/sync_local.py` owns local workspace directory creation, local file discovery, reads, and file writes for synchronized content
-- `presentation/site_registry_services.py` adapts the real service into UI-facing catalog/editor workflows
+- `presentation/site_registry_services.py` adapts the real service into
+  UI-facing catalog/editor workflows, including confirmed project deletion from
+  the registry without deleting workspace files
 
 Current framework detection implementation:
 

@@ -52,6 +52,9 @@ The application needs a lightweight embedded database for site definitions, path
 - Persistence logic must be centralized.
 - Schema changes must remain explicit and testable.
 - UI must not talk to SQLite directly.
+- Project deletion is a registry operation only: UI confirmation removes the
+  local SQLite record through services and deliberately leaves workspace files
+  untouched.
 
 ---
 

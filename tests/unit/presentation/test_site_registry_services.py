@@ -309,8 +309,15 @@ class InMemorySiteRegistryRepository:
         Returns:
             value:
                 Structured value returned by this callable.
+
+        Raises:
+            SiteRegistryNotFoundError:
+                Raised when no persisted site matches the provided id.
         """
-        self.sites.pop(site_id, None)
+        if site_id not in self.sites:
+            msg = f"Unknown site id: {site_id}"
+            raise SiteRegistryNotFoundError(msg)
+        del self.sites[site_id]
 
 
 class PersistenceFailingRepository(InMemorySiteRegistryRepository):
@@ -1120,6 +1127,45 @@ def test_management_service_builds_edit_state_for_projects_without_remote_connec
     assert "locale" in [
         item.relative_path for item in edit_state.editor.sync_rule_items
     ]
+
+
+def test_management_service_deletes_project_and_wraps_missing_ids(
+    tmp_path: Path,
+) -> None:
+    """Verify management service deletes projects through the registry service.
+
+    Args:
+        tmp_path:
+            Temporary settings directory supplied by pytest.
+
+    Returns:
+        None:
+            Assertions cover the successful delete path and controlled errors.
+    """
+    settings_service = TomlSettingsService(tmp_path / "settings.toml")
+    settings_service.reset_settings()
+    repository = InMemorySiteRegistryRepository()
+    domain_service = _build_domain_service(repository)
+    created = domain_service.create_site(
+        SiteRegistrationInput(
+            name="Delete Me",
+            framework_type="wordpress",
+            local_path="/workspace/delete-me",
+            default_locale="en_US",
+            remote_connection=None,
+            is_active=True,
+        )
+    )
+    management = SiteRegistryPresentationManagementService(
+        service=domain_service,
+        settings_service=settings_service,
+    )
+
+    management.delete_project(created.id)
+
+    assert repository.list_sites() == []
+    with pytest.raises(ControlledServiceError, match=r"Unknown site id: missing"):
+        management.delete_project("missing")
 
 
 def test_management_service_wraps_build_edit_errors(tmp_path: Path) -> None:

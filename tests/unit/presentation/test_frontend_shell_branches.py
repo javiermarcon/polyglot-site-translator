@@ -198,6 +198,25 @@ class FailingRegistryService:
         raise ControlledServiceError(msg)
 
     @staticmethod
+    def delete_project(project_id: str) -> None:
+        """Handle delete project failures.
+
+        Args:
+            project_id:
+                Project identifier selected for deletion.
+
+        Returns:
+            None:
+                This fake always raises before mutating state.
+
+        Raises:
+            ControlledServiceError:
+                Raised to emulate a registry delete failure.
+        """
+        msg = f"Project could not be deleted for {project_id}."
+        raise ControlledServiceError(msg)
+
+    @staticmethod
     def test_remote_connection(
         editor: SiteEditorViewModel,
     ) -> RemoteConnectionTestResultViewModel:

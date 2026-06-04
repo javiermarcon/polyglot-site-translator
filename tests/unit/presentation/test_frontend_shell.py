@@ -840,6 +840,46 @@ def test_selecting_project_loads_detail_and_actions() -> None:
     ]
 
 
+def test_delete_project_removes_project_and_clears_selected_state() -> None:
+    """Verify deleting a project refreshes list and clears selected state.
+
+    Returns:
+        None:
+            Assertions validate the shell-level delete workflow.
+    """
+    shell = create_frontend_shell(build_seeded_services())
+
+    shell.open_projects()
+    shell.select_project("wp-site")
+    shell.delete_project("wp-site")
+
+    assert shell.router.current.name is RouteName.PROJECTS
+    assert shell.project_detail_state is None
+    assert [project.id for project in shell.projects_state.projects] == ["dj-admin"]
+    assert shell.projects_state.empty_message is None
+    assert shell.latest_error is None
+
+
+def test_delete_project_surfaces_controlled_errors() -> None:
+    """Verify project deletion errors remain visible and controlled.
+
+    Returns:
+        None:
+            Assertions validate the shell error path.
+    """
+    shell = create_frontend_shell(build_seeded_services())
+
+    shell.open_projects()
+    shell.delete_project("missing-site")
+
+    assert shell.router.current.name is RouteName.PROJECTS
+    assert shell.latest_error == "Unknown project id: missing-site"
+    assert [project.id for project in shell.projects_state.projects] == [
+        "wp-site",
+        "dj-admin",
+    ]
+
+
 def test_sync_action_uses_fake_service_and_updates_state() -> None:
     """Verify sync action uses fake service and updates state.
 

@@ -69,7 +69,7 @@ def test_projects_screen_refresh_and_navigation_cover_empty_and_populated_states
     shell.open_projects()
     root.current = "projects"
     projects_screen.refresh()
-    assert len(projects_screen._project_buttons) == 2
+    assert projects_screen.visible_project_action_counts() == (2, 2)
 
     projects_screen._open_project("wp-site")
     assert root.current == "project_detail"
@@ -80,6 +80,59 @@ def test_projects_screen_refresh_and_navigation_cover_empty_and_populated_states
     root.current = "projects"
     projects_screen._open_create_project()
     assert root.current == "project_editor"
+
+
+def test_projects_screen_delete_action_requires_confirmation(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """Verify projects screen routes deletion through a confirmation popup.
+
+    Args:
+        monkeypatch:
+            Pytest monkeypatch helper used to replace the popup opener.
+
+    Returns:
+        None:
+            Assertions validate the confirmation payload and shell state.
+    """
+    app = cast(Any, create_kivy_app(services=build_seeded_services()))
+    root = app.build()
+    projects_screen = root.get_screen("projects")
+    app.shell.open_projects()
+    root.current = "projects"
+    captured_callbacks: list[Any] = []
+    captured_messages: list[str] = []
+
+    def _capture_confirmation(**kwargs: Any) -> None:
+        """Capture confirmation arguments instead of opening a Kivy popup.
+
+        Args:
+            **kwargs:
+                Confirmation dialog keyword arguments.
+
+        Returns:
+            None:
+                The callback and message are stored for assertions.
+        """
+        captured_messages.append(kwargs["message"])
+        captured_callbacks.append(kwargs["on_confirm"])
+
+    monkeypatch.setattr(
+        "polyglot_site_translator.presentation.kivy.screens.projects."
+        "open_confirmation_dialog",
+        _capture_confirmation,
+    )
+
+    projects_screen.open_delete_project_confirmation("wp-site", "Marketing Site")
+
+    assert "Marketing Site" in captured_messages[0]
+    assert [project.id for project in app.shell.projects_state.projects] == [
+        "wp-site",
+        "dj-admin",
+    ]
+    captured_callbacks[0]()
+    assert [project.id for project in app.shell.projects_state.projects] == ["dj-admin"]
+    assert root.current == "projects"
 
 
 def test_project_detail_screen_refresh_edit_sync_and_audit_actions_navigate() -> None:

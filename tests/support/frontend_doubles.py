@@ -702,6 +702,31 @@ class InMemoryProjectRegistryManagementService:
         self.catalog.projects = updated_projects
         return _build_project_detail_from_editor(updated_project, editor)
 
+    def delete_project(self, project_id: str) -> None:
+        """Remove one project from the in-memory catalog.
+
+        Args:
+            self:
+                In-memory registry management double.
+            project_id:
+                Persisted project identifier to remove.
+
+        Returns:
+            None:
+                The catalog no longer includes the matching project.
+
+        Raises:
+            ControlledServiceError:
+                Raised when the project id does not exist.
+        """
+        next_projects = [
+            project for project in self.catalog.projects if project.id != project_id
+        ]
+        if len(next_projects) == len(self.catalog.projects):
+            msg = f"Unknown project id: {project_id}"
+            raise ControlledServiceError(msg)
+        self.catalog.projects = next_projects
+
     @staticmethod
     def test_remote_connection(
         editor: SiteEditorViewModel,
