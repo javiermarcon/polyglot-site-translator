@@ -24,13 +24,15 @@ class SyncScreen(WorkflowSummaryScreen):
         None: This type does not declare class-level attributes.
     """
 
-    def __init__(self, *, shell: FrontendShell, manager_ref: ScreenManager) -> None:
+    def __init__(
+        self, *, frontend_shell: FrontendShell, manager_ref: ScreenManager
+    ) -> None:
         """Build the sync summary screen and its back-navigation action.
 
         Args:
             self:
                 Value supplied to this callable.
-            shell:
+            frontend_shell:
                 Value supplied to this callable.
             manager_ref:
                 Value supplied to this callable.
@@ -43,7 +45,7 @@ class SyncScreen(WorkflowSummaryScreen):
             screen_name="sync",
             title="Sync",
             subtitle="Project-scoped synchronization preview and status.",
-            frontend_shell=shell,
+            frontend_shell=frontend_shell,
             manager_ref=manager_ref,
         )
         self.refresh()

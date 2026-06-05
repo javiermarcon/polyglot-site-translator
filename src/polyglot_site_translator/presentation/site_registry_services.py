@@ -96,6 +96,12 @@ from polyglot_site_translator.presentation.view_models import (
     no_remote_editor_values,
     translation_option_values,
 )
+from polyglot_site_translator.presentation.workflow_summary_builders import (
+    build_po_processing_summary_view_model,
+    build_source_catalog_generation_summary_view_model,
+    build_unconfigured_po_processing_summary,
+    enabled_label,
+)
 from polyglot_site_translator.services.framework_sync_scope import (
     FrameworkSyncScopeService,
 )
@@ -1036,21 +1042,9 @@ class SiteRegistryPresentationWorkflowService(ProjectWorkflowService):
             SiteRegistryConfigurationError,
         ) as error:
             raise ControlledServiceError(str(error)) from error
-        if self._po_processing_service is None:
-            return POProcessingSummaryViewModel(
-                status="completed",
-                processed_families=0,
-                progress_current=0,
-                progress_total=0,
-                progress_is_indeterminate=False,
-                summary=(
-                    "PO processing service is not configured in this runtime. "
-                    "Families processed: 0 | Synchronized entries: 0 | "
-                    "Translated entries: 0 | Failed entries: 0 | Compiled MO files: 0"
-                ),
-                current_file=None,
-                current_entry=None,
-            )
+        processor = self._po_processing_service
+        if processor is None:
+            return build_unconfigured_po_processing_summary()
         processing_site = _site_with_translation_request(site, request)
         cache_settings = self._build_po_processing_cache_settings(processing_site)
         source_preflight_summary = self._run_source_catalog_preflight(
@@ -1058,95 +1052,55 @@ class SiteRegistryPresentationWorkflowService(ProjectWorkflowService):
             cache_settings=cache_settings,
             progress_callback=progress_callback,
         )
+        result = self._process_po_site(
+            processor,
+            processing_site,
+            cache_settings=cache_settings,
+            progress_callback=progress_callback,
+        )
+        return build_po_processing_summary_view_model(
+            result=result,
+            processing_site=processing_site,
+            cache_settings=cache_settings,
+            source_preflight_summary=source_preflight_summary,
+        )
+
+    @staticmethod
+    def _process_po_site(
+        processor: POProcessingWorkflowService,
+        site: RegisteredSite,
+        *,
+        cache_settings: POProcessingCacheSettings,
+        progress_callback: Callable[[POProcessingProgress], None] | None,
+    ) -> POProcessingResult:
+        """Run the configured PO processor with controlled error translation.
+
+        Args:
+            processor:
+                Configured PO processing dependency validated by the caller.
+            site:
+                Effective site including project/run translation settings.
+            cache_settings:
+                Cache settings resolved from project and app settings.
+            progress_callback:
+                Optional progress observer for the background workflow.
+
+        Returns:
+            POProcessingResult:
+                Raw domain workflow result ready for presentation mapping.
+
+        Raises:
+            ControlledServiceError:
+                Raised when the PO processing service reports a typed failure.
+        """
         try:
-            result = self._po_processing_service.process_site(
-                processing_site,
+            return processor.process_site(
+                site,
                 cache_settings=cache_settings,
                 progress_callback=progress_callback,
             )
         except POProcessingError as error:
             raise ControlledServiceError(str(error)) from error
-        summary_lines = [
-            f"Files found: {result.files_found}",
-            f"Families found: {result.families_found}",
-            f"Families processed: {result.families_processed}",
-            f"PO files discovered: {result.files_discovered}",
-            f"Total entries: {result.entries_total}",
-            f"Missing entries: {result.entries_missing}",
-            f"Fuzzy entries: {result.entries_fuzzy}",
-            f"Completed from initial sync: {result.entries_completed_from_sync}",
-            f"Reused from other variant: {result.entries_reused_from_other_variant}",
-            f"Synchronized entries: {result.entries_synchronized}",
-            f"Translated entries: {result.entries_translated}",
-            f"Translated from cache: {result.entries_translated_from_cache}",
-            f"Translated via provider: {result.entries_translated_from_provider}",
-            f"Skipped by sync-only: {result.entries_skipped_sync_only}",
-            f"Failed entries: {result.entries_failed}",
-            f"Written PO files: {result.files_written}",
-            f"Compiled MO files: {result.mo_files_compiled}",
-            f"Translation cache: {'enabled' if result.cache_enabled else 'disabled'}",
-            f"Translation cache path: {cache_settings.cache_path}",
-            f"Only fuzzy: {'enabled' if processing_site.only_fuzzy else 'disabled'}",
-            f"Dry-run: {'enabled' if processing_site.dry_run else 'disabled'}",
-            f"Stats only: {'enabled' if processing_site.stats_only else 'disabled'}",
-            "Report inconsistencies: "
-            f"{'enabled' if processing_site.report_inconsistencies else 'disabled'}",
-            "Scan source strings: "
-            f"{'enabled' if processing_site.scan_source_strings else 'disabled'}",
-            "Generate source entries: "
-            f"{'enabled' if processing_site.generate_source_entries else 'disabled'}",
-        ]
-        summary_lines.extend(source_preflight_summary)
-        if processing_site.report_inconsistencies:
-            summary_lines.append(
-                f"Translation inconsistencies: {result.variant_inconsistencies_found}"
-            )
-            summary_lines.append(
-                f"Variant differences found: {result.variant_differences_found}"
-            )
-        if result.variant_differences_found > 0:
-            summary_lines.append("Variant difference details:")
-            summary_lines.extend(result.variant_inconsistency_details)
-        if result.failures:
-            summary_lines.extend(
-                [
-                    "Failed items:",
-                    *[
-                        (
-                            f"- {failure.relative_path} | locale {failure.locale} | "
-                            f"msgid '{failure.msgid}' | {failure.error_message}"
-                        )
-                        for failure in result.failures
-                    ],
-                ]
-            )
-        if result.compilation_failures:
-            summary_lines.extend(
-                [
-                    "Failed MO files:",
-                    *[
-                        (
-                            f"- {failure.relative_path} | locale {failure.locale} | "
-                            f"mo '{failure.mo_path}' | {failure.error_message}"
-                        )
-                        for failure in result.compilation_failures
-                    ],
-                ]
-            )
-        return POProcessingSummaryViewModel(
-            status=(
-                "completed_with_errors"
-                if result.entries_failed > 0 or result.compilation_failures
-                else "completed"
-            ),
-            processed_families=result.families_processed,
-            progress_current=result.entries_synchronized + result.entries_translated,
-            progress_total=result.entries_pending,
-            progress_is_indeterminate=False,
-            summary="\n".join(summary_lines),
-            current_file=None,
-            current_entry=None,
-        )
 
     def _run_source_catalog_preflight(
         self,
@@ -1263,7 +1217,7 @@ class SiteRegistryPresentationWorkflowService(ProjectWorkflowService):
             )
         except SourceAuditError as error:
             raise ControlledServiceError(str(error)) from error
-        return _build_source_catalog_generation_summary_view_model(result)
+        return build_source_catalog_generation_summary_view_model(result)
 
     def _build_po_processing_cache_settings(
         self,
@@ -1488,81 +1442,6 @@ def _build_source_audit_summary_view_model(
     return AuditSummaryViewModel(
         status="completed",
         findings_count=result.summary.total_findings,
-        findings_summary="\n".join(summary_lines),
-    )
-
-
-def _build_source_catalog_generation_summary_view_model(
-    result: SourceCatalogGenerationResult,
-) -> AuditSummaryViewModel:
-    """Map catalog generation results into the existing audit panel model.
-
-    Args:
-        result:
-            Typed shared and framework-specific generation outcome.
-
-    Returns:
-        AuditSummaryViewModel:
-            UI-facing generation summary without parsing or persistence logic.
-    """
-    summary_lines = [
-        f"Source catalog dry-run: {'enabled' if result.dry_run else 'disabled'}",
-        f"Source catalog stats only: {'enabled' if result.stats_only else 'disabled'}",
-        f"Planned entries: {result.planned_entries}",
-        f"Generated entries: {result.generated_entries}",
-        f"Skipped entries: {result.skipped_entries}",
-        f"Failed entries: {result.failed_entries}",
-        f"Translated entries: {result.translated_entries}",
-        f"Translated from cache: {result.entries_translated_from_cache}",
-        f"Translated via provider: {result.entries_translated_from_provider}",
-        f"Written PO files: {result.files_written}",
-        f"Compiled MO files: {result.mo_files_compiled}",
-    ]
-    if result.command_results:
-        summary_lines.append(f"makemessages commands: {len(result.command_results)}")
-        summary_lines.extend(
-            (
-                f"- {command.locale} | {command.domain} | "
-                f"{'completed' if command.succeeded else 'failed'} | "
-                f"{command.detail}"
-            )
-            for command in result.command_results
-        )
-    if result.catalog_destinations:
-        summary_lines.append("Catalog destinations:")
-        summary_lines.extend(
-            (
-                f"- Catalog destination: {destination.relative_path} | "
-                f"{destination.source.value} | "
-                f"{'create' if destination.create_required else 'existing'}"
-            )
-            for destination in result.catalog_destinations
-        )
-    if result.failures:
-        summary_lines.append("Generation failures:")
-        summary_lines.extend(
-            (f"- {failure.stage} | {failure.target} | {failure.error_message}")
-            for failure in result.failures
-        )
-    if result.compilation_failures:
-        summary_lines.append("MO compilation failures:")
-        summary_lines.extend(
-            (f"- {failure.relative_path} | {failure.locale} | {failure.error_message}")
-            for failure in result.compilation_failures
-        )
-    if result.translation_failures:
-        summary_lines.append("Translation failures:")
-        summary_lines.extend(
-            (
-                f"- {failure.relative_path} | locale {failure.locale} | "
-                f"msgid '{failure.msgid}' | {failure.error_message}"
-            )
-            for failure in result.translation_failures
-        )
-    failed_items = result.failed_entries + len(result.compilation_failures)
-    return AuditSummaryViewModel(
-        status="completed_with_errors" if failed_items else "completed",
-        findings_count=failed_items,
         findings_summary="\n".join(summary_lines),
     )
 
@@ -1876,53 +1755,61 @@ def _build_configuration_summary(site: RegisteredSite) -> str:
         value:
             Structured value returned by this callable.
     """
-    if site.remote_connection is None:
-        compile_summary = "enabled" if site.compile_mo else "disabled"
-        translator_summary = "enabled" if site.use_external_translator else "disabled"
-        cache_summary = "enabled" if site.use_translation_cache else "disabled"
-        only_fuzzy_summary = "enabled" if site.only_fuzzy else "disabled"
-        dry_run_summary = "enabled" if site.dry_run else "disabled"
-        stats_only_summary = "enabled" if site.stats_only else "disabled"
-        inconsistency_summary = "enabled" if site.report_inconsistencies else "disabled"
-        source_scan_summary = "enabled" if site.scan_source_strings else "disabled"
-        source_generation_summary = (
-            "enabled" if site.generate_source_entries else "disabled"
-        )
-        return (
-            f"Locale: {site.default_locale} | Compile MO: {compile_summary} | "
-            f"External translator: {translator_summary} | "
-            f"Translation cache: {cache_summary} | Only fuzzy: {only_fuzzy_summary} | "
-            f"Dry-run: {dry_run_summary} | Stats only: {stats_only_summary} | "
-            f"Report inconsistencies: {inconsistency_summary} | "
-            f"Scan source strings: {source_scan_summary} | "
-            f"Generate source entries: {source_generation_summary} | "
-            "Remote connection: None"
-        )
-    sync_mode = (
-        "filtered" if site.remote_connection.flags.use_adapter_sync_filters else "full"
+    return " | ".join(
+        [
+            *_build_translation_configuration_parts(site),
+            _build_remote_configuration_part(site),
+        ]
     )
-    compile_summary = "enabled" if site.compile_mo else "disabled"
-    translator_summary = "enabled" if site.use_external_translator else "disabled"
-    cache_summary = "enabled" if site.use_translation_cache else "disabled"
-    only_fuzzy_summary = "enabled" if site.only_fuzzy else "disabled"
-    dry_run_summary = "enabled" if site.dry_run else "disabled"
-    stats_only_summary = "enabled" if site.stats_only else "disabled"
-    inconsistency_summary = "enabled" if site.report_inconsistencies else "disabled"
-    source_scan_summary = "enabled" if site.scan_source_strings else "disabled"
-    source_generation_summary = (
-        "enabled" if site.generate_source_entries else "disabled"
+
+
+def _build_translation_configuration_parts(site: RegisteredSite) -> list[str]:
+    """Build project translation setting summary parts.
+
+    Args:
+        site:
+            Persisted site aggregate.
+
+    Returns:
+        list[str]:
+            Stable text fragments used by project detail summaries.
+    """
+    return [
+        f"Locale: {site.default_locale}",
+        f"Compile MO: {enabled_label(site.compile_mo)}",
+        f"External translator: {enabled_label(site.use_external_translator)}",
+        f"Translation cache: {enabled_label(site.use_translation_cache)}",
+        f"Only fuzzy: {enabled_label(site.only_fuzzy)}",
+        f"Dry-run: {enabled_label(site.dry_run)}",
+        f"Stats only: {enabled_label(site.stats_only)}",
+        f"Report inconsistencies: {enabled_label(site.report_inconsistencies)}",
+        f"Scan source strings: {enabled_label(site.scan_source_strings)}",
+        f"Generate source entries: {enabled_label(site.generate_source_entries)}",
+    ]
+
+
+def _build_remote_configuration_part(site: RegisteredSite) -> str:
+    """Build the remote connection summary fragment for one site.
+
+    Args:
+        site:
+            Persisted site aggregate.
+
+    Returns:
+        str:
+            ``Remote connection: None`` when no remote config is stored,
+            otherwise connection type, host, path, and effective sync mode.
+    """
+    remote_connection = site.remote_connection
+    if remote_connection is None:
+        return "Remote connection: None"
+    sync_mode = (
+        "filtered" if remote_connection.flags.use_adapter_sync_filters else "full"
     )
     return (
-        f"Locale: {site.default_locale} | Compile MO: {compile_summary} | "
-        f"External translator: {translator_summary} | "
-        f"Translation cache: {cache_summary} | Only fuzzy: {only_fuzzy_summary} | "
-        f"Dry-run: {dry_run_summary} | Stats only: {stats_only_summary} | "
-        f"Report inconsistencies: {inconsistency_summary} | "
-        f"Scan source strings: {source_scan_summary} | "
-        f"Generate source entries: {source_generation_summary} | "
-        f"Remote: {site.remote_connection.connection_type} "
-        f"{site.remote_connection.host}:{site.remote_connection.port} "
-        f"| Path: {site.remote_connection.remote_path} | Sync mode: {sync_mode}"
+        f"Remote: {remote_connection.connection_type} "
+        f"{remote_connection.host}:{remote_connection.port} "
+        f"| Path: {remote_connection.remote_path} | Sync mode: {sync_mode}"
     )
 
 

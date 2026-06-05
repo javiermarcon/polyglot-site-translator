@@ -161,6 +161,19 @@ Rules:
 - concurrent state mutation must remain explicit
 - retries must preserve idempotency
 - task/session lifecycle must be visible and testable
+- Python call keywords must not be named `shell`; UI dependency injection and
+  process abstractions need specific names that do not resemble subprocess
+  shell execution.
+
+### Static analysis risk safety
+
+Rules:
+
+- Presentation mappers and workflow orchestrators must split optional sections
+  into cohesive helpers before static analyzers classify them as high-risk
+  cyclomatic complexity.
+- DeepSource high-risk complexity and shell-keyword security findings must be
+  fixed in code or protected with regression tests, not silenced.
 
 ### Destructive operation safety
 

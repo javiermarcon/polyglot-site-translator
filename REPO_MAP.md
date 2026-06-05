@@ -241,6 +241,11 @@ Current frontend base:
 - `polyglot_site_translator/presentation/view_models.py`
   Typed dataclasses for dashboard, project list/detail, sync, audit, translation workflow state, settings, translation defaults, translation-run option payloads, and project-editor section/sync-rule state.
 
+- `polyglot_site_translator/presentation/workflow_summary_builders.py`
+  Pure presentation mappers for PO-processing and source-catalog generation
+  summaries. These helpers keep service orchestration modules below high-risk
+  complexity.
+
 - `polyglot_site_translator/presentation/ui_localization.py`
   Gettext-backed presentation localization helpers, including packaged catalog
   discovery, dynamic UI-language option building, validation of supported
@@ -320,6 +325,7 @@ Current frontend base:
   - translation flows
   - FTP sync flows
   - site/project management flows
+  - workflow mappers split into cohesive helpers before high-risk complexity
 
 - `domain/`
   - models

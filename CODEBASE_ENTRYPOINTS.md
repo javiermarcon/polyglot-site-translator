@@ -25,6 +25,9 @@ for that workflow.
 Presentation entrypoints may trigger workflows, but must not hide loops,
 network retries, filesystem traversal, or destructive actions inside rendering
 callbacks.
+Entrypoint and widget constructors must avoid `shell=` call keywords; use
+specific names such as `frontend_shell` so dependency injection cannot be
+misclassified as subprocess shell execution.
 
 ## Main runtime entrypoints
 

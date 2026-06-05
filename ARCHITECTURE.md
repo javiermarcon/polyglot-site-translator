@@ -33,6 +33,8 @@ The codebase should be organized around these layers:
    - dynamic UI-language options discovered from packaged presentation catalogs
    - presentation-time translation of visible workflow summaries, adapter
      evidence, and status messages before Kivy renders them
+   - pure workflow summary builders for mapping typed domain results into typed
+     presentation view models without service orchestration
    - runtime theme palette tokens for light and dark frontend modes
    - responsive layout rules for compact and desktop settings screens
    - navigation router and selected-project context
@@ -103,6 +105,9 @@ Long-running workflows must:
 Remote synchronization, translation-provider calls, source scanning, report
 generation, and filesystem-heavy workflows must prefer incremental or streaming
 behavior when possible.
+Presentation mappers and service workflow entrypoints must remain decomposed
+into cohesive helpers before static analyzers classify them as high-risk
+cyclomatic complexity.
 
 Forbidden architectural patterns:
 
@@ -112,6 +117,8 @@ Forbidden architectural patterns:
 - hidden IO inside property accessors or render helpers
 - destructive workflows without explicit service-level ownership
 - infrastructure code that mutates presentation state directly
+- Python call keywords named `shell`, because they resemble subprocess shell
+  execution and trigger security analyzers even when used for UI dependencies
 
 Required architectural patterns:
 

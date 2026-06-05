@@ -378,6 +378,9 @@ Pylint analyzes production, test, and BDD code with its checks enabled.
 event wiring is analyzed without suppressing unrelated diagnostics.
 Repository-wide design ceilings are declared in `pyproject.toml`; duplicate
 code remains an enforced Pylint failure requiring shared ownership.
+DeepSource-style security and complexity findings are treated as quality
+failures too: Python call keywords must not be named `shell`, and high-risk
+cyclomatic complexity must be reduced through helper extraction.
 
 The repository follows mandatory BDD + TDD for non-trivial work:
 

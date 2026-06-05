@@ -106,7 +106,7 @@ def test_sync_progress_popup_renders_empty_and_populated_states() -> None:
             Structured value returned by this callable.
     """
     shell = create_frontend_shell(build_seeded_services())
-    popup = SyncProgressPopup(shell=shell)
+    popup = SyncProgressPopup(frontend_shell=shell)
 
     assert isinstance(popup.content, SurfaceBoxLayout)
 
@@ -178,7 +178,7 @@ def test_sync_progress_popup_open_and_dismiss_manage_refresh_loop(
             Structured value returned by this callable.
     """
     shell = create_frontend_shell(build_seeded_services())
-    popup = SyncProgressPopup(shell=shell)
+    popup = SyncProgressPopup(frontend_shell=shell)
     scheduled_events: list[_FakeClockEvent] = []
     open_calls: list[str] = []
 
@@ -233,7 +233,7 @@ def test_sync_progress_popup_on_dismiss_without_refresh_event_is_a_noop() -> Non
             Structured value returned by this callable.
     """
     shell = create_frontend_shell(build_seeded_services())
-    popup = SyncProgressPopup(shell=shell)
+    popup = SyncProgressPopup(frontend_shell=shell)
 
     popup._refresh_event = None
     popup.on_dismiss()
@@ -249,7 +249,7 @@ def test_sync_progress_popup_offers_host_key_trust_only_for_unknown_ssh_hosts() 
             Structured value returned by this callable.
     """
     shell = create_frontend_shell(build_seeded_services())
-    popup = SyncProgressPopup(shell=shell)
+    popup = SyncProgressPopup(frontend_shell=shell)
     shell.sync_progress_state = SyncProgressStateViewModel(
         project_id="site-123",
         project_name="Marketing Site",
@@ -291,7 +291,7 @@ def test_sync_progress_popup_hides_host_key_trust_while_retry_is_running() -> No
             Structured value returned by this callable.
     """
     shell = create_frontend_shell(build_seeded_services())
-    popup = SyncProgressPopup(shell=shell)
+    popup = SyncProgressPopup(frontend_shell=shell)
     shell.sync_state = SyncStatusViewModel(
         status="failed",
         files_synced=0,
@@ -330,7 +330,7 @@ def test_sync_progress_popup_trust_confirmation_delegates_to_shell(
             Structured value returned by this callable.
     """
     shell = create_frontend_shell(build_seeded_services())
-    popup = SyncProgressPopup(shell=shell)
+    popup = SyncProgressPopup(frontend_shell=shell)
     trust_calls: list[str] = []
 
     def record_trust() -> None:
@@ -363,7 +363,7 @@ def test_sync_progress_popup_opens_host_key_confirmation(
             Structured value returned by this callable.
     """
     shell = create_frontend_shell(build_seeded_services())
-    popup = SyncProgressPopup(shell=shell)
+    popup = SyncProgressPopup(frontend_shell=shell)
     confirmations: list[_FakeConfirmationPopup] = []
 
     def build_confirmation_popup(

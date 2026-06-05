@@ -34,6 +34,8 @@ Domain-specific ownership:
   coordination, and cache usage.
 - Presentation owns rendering, user intent, progress display, and controlled
   workflow triggering.
+- Presentation and service mappers own small, typed result-shaping helpers;
+  they must not grow into high-complexity mixed orchestration/report builders.
 
 ## Domain 1: Site registry
 

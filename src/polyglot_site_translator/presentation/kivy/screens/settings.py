@@ -69,7 +69,7 @@ class SettingsScreen(BaseShellScreen):
     def __init__(
         self,
         *,
-        shell: FrontendShell,
+        frontend_shell: FrontendShell,
         manager_ref: ScreenManager,
         apply_runtime_settings: Callable[[AppSettingsViewModel], None] | None = None,
     ) -> None:
@@ -78,7 +78,7 @@ class SettingsScreen(BaseShellScreen):
         Args:
             self:
                 Value supplied to this callable.
-            shell:
+            frontend_shell:
                 Value supplied to this callable.
             manager_ref:
                 Value supplied to this callable.
@@ -93,7 +93,7 @@ class SettingsScreen(BaseShellScreen):
             screen_name="settings",
             title="Settings",
             subtitle="Application behavior and future system configuration.",
-            frontend_shell=shell,
+            frontend_shell=frontend_shell,
             manager_ref=manager_ref,
         )
         self._apply_runtime_settings = apply_runtime_settings

@@ -29,13 +29,13 @@ class SyncProgressPopup(Popup):  # type: ignore[misc]
         None: This type does not declare class-level attributes.
     """
 
-    def __init__(self, *, shell: FrontendShell) -> None:
+    def __init__(self, *, frontend_shell: FrontendShell) -> None:
         """Build the popup widgets that mirror shell-managed sync progress state.
 
         Args:
             self:
                 Value supplied to this callable.
-            shell:
+            frontend_shell:
                 Value supplied to this callable.
 
         Returns:
@@ -47,7 +47,7 @@ class SyncProgressPopup(Popup):  # type: ignore[misc]
             size_hint=(0.92, 0.85),
             auto_dismiss=False,
         )
-        self._shell = shell
+        self._shell = frontend_shell
         self._refresh_event: ClockEvent | None = None
 
         container = build_popup_container(border_role="border_color")

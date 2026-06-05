@@ -31,13 +31,15 @@ class POProcessingScreen(WorkflowSummaryScreen):
         None: This type does not declare class-level attributes.
     """
 
-    def __init__(self, *, shell: FrontendShell, manager_ref: ScreenManager) -> None:
+    def __init__(
+        self, *, frontend_shell: FrontendShell, manager_ref: ScreenManager
+    ) -> None:
         """Build the translation workflow screen and its progress widgets.
 
         Args:
             self:
                 Value supplied to this callable.
-            shell:
+            frontend_shell:
                 Value supplied to this callable.
             manager_ref:
                 Value supplied to this callable.
@@ -53,7 +55,7 @@ class POProcessingScreen(WorkflowSummaryScreen):
                 "Project-scoped translation workflow summary and prepared "
                 "locale families."
             ),
-            frontend_shell=shell,
+            frontend_shell=frontend_shell,
             manager_ref=manager_ref,
         )
         self._progress_bar = build_idle_progress_bar()

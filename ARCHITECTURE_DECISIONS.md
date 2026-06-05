@@ -664,3 +664,6 @@ contract overrides.
   event members (`bind` and `setter`) declared explicitly and global design
   ceilings recorded in `pyproject.toml`; duplication remains enabled so common
   ownership must be extracted rather than waived.
+- DeepSource security and complexity findings are treated as design feedback:
+  Python calls must avoid `shell=` keywords, and high-risk cyclomatic
+  complexity must be reduced through cohesive helpers rather than suppressed.

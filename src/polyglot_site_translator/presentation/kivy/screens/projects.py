@@ -33,13 +33,15 @@ class ProjectsScreen(BaseShellScreen):
         None: This type does not declare class-level attributes.
     """
 
-    def __init__(self, *, shell: FrontendShell, manager_ref: ScreenManager) -> None:
+    def __init__(
+        self, *, frontend_shell: FrontendShell, manager_ref: ScreenManager
+    ) -> None:
         """Build the project list screen and its navigation actions.
 
         Args:
             self:
                 Value supplied to this callable.
-            shell:
+            frontend_shell:
                 Value supplied to this callable.
             manager_ref:
                 Value supplied to this callable.
@@ -52,7 +54,7 @@ class ProjectsScreen(BaseShellScreen):
             screen_name="projects",
             title="Projects",
             subtitle="Browse the managed sites and applications registry.",
-            frontend_shell=shell,
+            frontend_shell=frontend_shell,
             manager_ref=manager_ref,
         )
         self._list_label = WrappedLabel()

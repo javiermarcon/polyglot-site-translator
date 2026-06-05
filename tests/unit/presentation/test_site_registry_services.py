@@ -103,6 +103,9 @@ from polyglot_site_translator.presentation.view_models import (
     build_default_app_settings,
     build_settings_state,
 )
+from polyglot_site_translator.presentation.workflow_summary_builders import (
+    build_source_catalog_generation_summary_view_model,
+)
 from polyglot_site_translator.services.framework_detection import (
     FrameworkDetectionService,
 )
@@ -4122,11 +4125,7 @@ def test_source_catalog_generation_summary_maps_success_and_command_output() -> 
         ),
     )
 
-    summary = (
-        site_registry_services._build_source_catalog_generation_summary_view_model(
-            result
-        )
-    )
+    summary = build_source_catalog_generation_summary_view_model(result)
 
     assert summary.status == "completed"
     assert summary.findings_count == 0
@@ -4175,11 +4174,7 @@ def test_source_catalog_generation_summary_maps_failures() -> None:
         ),
     )
 
-    summary = (
-        site_registry_services._build_source_catalog_generation_summary_view_model(
-            result
-        )
-    )
+    summary = build_source_catalog_generation_summary_view_model(result)
 
     assert summary.status == "completed_with_errors"
     assert summary.findings_count == 3

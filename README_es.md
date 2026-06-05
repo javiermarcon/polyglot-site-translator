@@ -458,6 +458,10 @@ runtime para analizar widgets sin ocultar otros diagnosticos.
 Los limites de diseno globales del repositorio estan declarados en
 `pyproject.toml`; el codigo duplicado continua siendo un fallo de Pylint que
 debe resolverse mediante responsabilidad compartida.
+Los hallazgos de seguridad y complejidad al estilo DeepSource tambien se
+tratan como fallos de calidad: los keywords de llamadas Python no deben
+llamarse `shell`, y la complejidad ciclomatica de alto riesgo debe reducirse
+extrayendo helpers.
 
 El repositorio sigue un flujo obligatorio BDD + TDD:
 

@@ -86,6 +86,9 @@ unclassified instance-independent methods throughout the repository.
 The static standards suite must reject `del` statements used only to mask
 ignored parameters in source, BDD, or shared test-support code, matching
 DeepSource `PTC-W0043`.
+The static standards suite must reject Python call keywords named `shell` so
+DeepSource security checks cannot confuse UI dependency injection with
+subprocess shell execution.
 Pylint must scan `src`, `tests`, and `features/steps` with its checks enabled.
 The `generated-members=bind,setter` declaration describes Kivy event members
 that exist at runtime; it is not a diagnostic suppression.
@@ -93,6 +96,9 @@ Repository-wide Pylint design thresholds are declared in `pyproject.toml` so
 typed workflow state and existing orchestration entrypoints have explicit
 maximum complexity bounds. Duplicate-code reporting remains enabled and must
 be resolved through shared ownership rather than configuration exclusions.
+DeepSource high-risk complexity findings must also be treated as failures:
+tests should protect extracted helper behavior, and refactors must reduce the
+flagged function rather than silencing the analyzer.
 
 Documentation validation for user-visible or developer-visible changes must
 include a manual check that:

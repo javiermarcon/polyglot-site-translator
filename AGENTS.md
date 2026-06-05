@@ -85,6 +85,9 @@ Forbidden:
   materialization
 - generating shell commands from interpolated or untrusted input
 - generating `shell=True` subprocess calls
+- generating Python calls with a `shell=` keyword argument. Even non-subprocess
+  dependency injection keywords can trigger security analyzers; use a precise
+  name such as `frontend_shell`.
 - generating mass delete/update operations without explicit scope and dry-run
   support when feasible
 - generating speculative optimizations without evidence from the codebase
@@ -172,6 +175,9 @@ Before finishing any non-trivial change, verify explicitly:
 - No persistence logic was duplicated across UI and services.
 - Shared services still support multiple framework adapters cleanly.
 - No runtime fake bundle remains in use for functionality that is already implemented for production use.
+- No DeepSource high-risk complexity finding remains in touched code; split
+  complex mappers and workflow orchestration into typed helpers instead of
+  silencing analyzers.
 
 ---
 

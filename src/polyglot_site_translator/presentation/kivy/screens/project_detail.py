@@ -33,13 +33,15 @@ class ProjectDetailScreen(BaseShellScreen):
         None: This type does not declare class-level attributes.
     """
 
-    def __init__(self, *, shell: FrontendShell, manager_ref: ScreenManager) -> None:
+    def __init__(
+        self, *, frontend_shell: FrontendShell, manager_ref: ScreenManager
+    ) -> None:
         """Build project actions, summary labels, and workflow popups.
 
         Args:
             self:
                 Value supplied to this callable.
-            shell:
+            frontend_shell:
                 Value supplied to this callable.
             manager_ref:
                 Value supplied to this callable.
@@ -52,7 +54,7 @@ class ProjectDetailScreen(BaseShellScreen):
             screen_name="project_detail",
             title="Project Detail",
             subtitle="Contextual actions for the currently selected project.",
-            frontend_shell=shell,
+            frontend_shell=frontend_shell,
             manager_ref=manager_ref,
         )
         self._sync_progress_popup: SyncProgressPopup | None = None
@@ -145,7 +147,7 @@ class ProjectDetailScreen(BaseShellScreen):
         """
         self._shell.start_sync_async()
         if self._sync_progress_popup is None:
-            self._sync_progress_popup = SyncProgressPopup(shell=self._shell)
+            self._sync_progress_popup = SyncProgressPopup(frontend_shell=self._shell)
         self._sync_progress_popup.open_for_sync()
 
     def _start_sync_to_remote(self, *_args: object) -> None:
@@ -163,7 +165,7 @@ class ProjectDetailScreen(BaseShellScreen):
         """
         self._shell.start_sync_to_remote_async()
         if self._sync_progress_popup is None:
-            self._sync_progress_popup = SyncProgressPopup(shell=self._shell)
+            self._sync_progress_popup = SyncProgressPopup(frontend_shell=self._shell)
         self._sync_progress_popup.open_for_sync()
 
     def _start_po_processing(self, *_args: object) -> None:

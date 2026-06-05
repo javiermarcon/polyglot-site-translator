@@ -34,6 +34,28 @@ def test_source_imports_are_not_resumed_after_runtime_statements() -> None:
     assert violations == []
 
 
+def test_source_calls_do_not_use_shell_keyword_arguments() -> None:
+    """Reject call keywords that trigger shell-execution security analyzers.
+
+    Returns:
+        None:
+            The assertion fails with source locations for violating calls.
+
+    Raises:
+        AssertionError:
+            Raised when production code passes the forbidden shell keyword.
+    """
+    violations: list[str] = []
+    for path in sorted(_SOURCE_ROOT.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            if any(keyword.arg == "shell" for keyword in node.keywords):
+                violations.append(f"{path.relative_to(_SOURCE_ROOT)}:{node.lineno}")
+    assert violations == []
+
+
 def _is_module_docstring(node: ast.stmt) -> bool:
     """Return whether a statement is the module docstring expression.
 

@@ -297,6 +297,8 @@ Quality-sensitive implementation rules:
   `PLR6301` for all repository Python code
 - validation includes full Pylint analysis over source, tests, and BDD steps;
   `bind` and `setter` are declared as runtime-provided Kivy members
+- validation treats DeepSource-style `shell=` call keywords and high-risk
+  cyclomatic complexity as defects to fix through naming and helper extraction
 
 ---
 
