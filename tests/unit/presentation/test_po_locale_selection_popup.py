@@ -31,6 +31,8 @@ def _build_options() -> TranslationOptionsViewModel:
         dry_run=True,
         stats_only=False,
         report_inconsistencies=True,
+        scan_source_strings=True,
+        generate_source_entries=True,
     )
 
 
@@ -56,10 +58,14 @@ def test_po_locale_selection_popup_preloads_default_locales() -> None:
     assert popup._dry_run_switch.active is True
     assert popup._stats_only_switch.active is False
     assert popup._report_inconsistencies_switch.active is True
+    assert popup._scan_source_strings_switch.active is True
+    assert popup._generate_source_entries_switch.active is True
     assert tuple(popup.size_hint) == (0.86, 0.9)
-    assert len(popup._toggle_rows) == 7
+    assert len(popup._toggle_rows) == 9
     assert popup._toggle_rows[0].height == 74
-    assert popup._toggle_rows[0].children[-1].children[-1].text == "Compile MO Files"
+    assert popup._toggle_rows[0].children[-1].children[-1].text == (
+        "Scan Source Strings"
+    )
     assert popup._options_scroll.children[0] is popup._options_container
 
 
@@ -86,6 +92,8 @@ def test_po_locale_selection_popup_normalizes_and_confirms_locales(
             dry_run=False,
             stats_only=False,
             report_inconsistencies=False,
+            scan_source_strings=False,
+            generate_source_entries=False,
         ),
         on_confirm=lambda _request: None,
     )
@@ -115,6 +123,8 @@ def test_po_locale_selection_popup_normalizes_and_confirms_locales(
     popup._dry_run_switch.active = True
     popup._stats_only_switch.active = True
     popup._report_inconsistencies_switch.active = True
+    popup._scan_source_strings_switch.active = True
+    popup._generate_source_entries_switch.active = True
 
     popup._submit()
 
@@ -129,6 +139,8 @@ def test_po_locale_selection_popup_normalizes_and_confirms_locales(
                 dry_run=True,
                 stats_only=True,
                 report_inconsistencies=True,
+                scan_source_strings=True,
+                generate_source_entries=True,
             ),
         )
     ]
@@ -157,6 +169,29 @@ def test_po_locale_selection_popup_keeps_open_when_locales_are_invalid() -> None
     )
 
 
+def test_po_locale_selection_popup_rejects_generation_without_source_scan() -> None:
+    """Keep the popup open when generation is enabled without source scanning.
+
+    Returns:
+        None:
+            Assertions validate the explicit dependency between both options.
+    """
+    confirmed: list[TranslationWorkflowRequestViewModel] = []
+    popup = POLocaleSelectionPopup(
+        default_locales="es_ES",
+        default_options=TranslationOptionsViewModel(),
+        on_confirm=confirmed.append,
+    )
+    popup._generate_source_entries_switch.active = True
+
+    popup._submit()
+
+    assert popup._error_label.text == (
+        "Source PO entry generation requires source scanning."
+    )
+    assert confirmed == []
+
+
 def test_po_locale_selection_popup_builds_consistent_toggle_row_copy() -> None:
     """Verify po locale selection popup builds consistent toggle row copy.
 
@@ -173,6 +208,8 @@ def test_po_locale_selection_popup_builds_consistent_toggle_row_copy() -> None:
     titles = [row.children[-1].children[-1].text for row in popup._toggle_rows]
 
     assert titles == [
+        "Scan Source Strings",
+        "Generate Missing PO Entries",
         "Compile MO Files",
         "Use External Translator",
         "Use Translation Cache",

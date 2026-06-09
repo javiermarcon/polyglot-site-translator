@@ -8,6 +8,9 @@ from polyglot_site_translator.domain.remote_connections.models import (
     RemoteConnectionConfig,
     RemoteConnectionConfigInput,
 )
+from polyglot_site_translator.domain.source_audit.catalog_destinations import (
+    POCatalogDestinationPolicy,
+)
 
 
 @dataclass(frozen=True)
@@ -41,6 +44,12 @@ class SiteRegistrationInput:
             Documented attribute exposed by this type.
         report_inconsistencies:
             Documented attribute exposed by this type.
+        scan_source_strings:
+            Whether translation should discover missing gettext source strings.
+        generate_source_entries:
+            Whether translation should persist discovered source strings.
+        catalog_destination_override:
+            Optional explicit project-level PO catalog destination policy.
     """
 
     name: str
@@ -56,6 +65,9 @@ class SiteRegistrationInput:
     dry_run: bool = field(default=False)
     stats_only: bool = field(default=False)
     report_inconsistencies: bool = field(default=False)
+    scan_source_strings: bool = field(default=False)
+    generate_source_entries: bool = field(default=False)
+    catalog_destination_override: POCatalogDestinationPolicy | None = None
 
 
 @dataclass(frozen=True)
@@ -89,6 +101,12 @@ class SiteProject:
             Documented attribute exposed by this type.
         report_inconsistencies:
             Documented attribute exposed by this type.
+        scan_source_strings:
+            Whether translation should discover missing gettext source strings.
+        generate_source_entries:
+            Whether translation should persist discovered source strings.
+        catalog_destination_override:
+            Optional explicit project-level PO catalog destination policy.
     """
 
     id: str
@@ -104,6 +122,9 @@ class SiteProject:
     dry_run: bool = field(default=False)
     stats_only: bool = field(default=False)
     report_inconsistencies: bool = field(default=False)
+    scan_source_strings: bool = field(default=False)
+    generate_source_entries: bool = field(default=False)
+    catalog_destination_override: POCatalogDestinationPolicy | None = None
 
 
 @dataclass(frozen=True)
@@ -287,6 +308,48 @@ class RegisteredSite:
                 Structured value returned by this callable.
         """
         return self.project.report_inconsistencies
+
+    @property
+    def scan_source_strings(self) -> bool:
+        """Return whether translation scans source strings before PO processing.
+
+        Args:
+            self:
+                Aggregate exposing persisted project options.
+
+        Returns:
+            bool:
+                Whether source-catalog generation is enabled for translation.
+        """
+        return self.project.scan_source_strings
+
+    @property
+    def generate_source_entries(self) -> bool:
+        """Return whether translation persists discovered source strings.
+
+        Args:
+            self:
+                Aggregate exposing project-level translation settings.
+
+        Returns:
+            bool:
+                Persisted source-catalog generation preference.
+        """
+        return self.project.generate_source_entries
+
+    @property
+    def catalog_destination_override(self) -> POCatalogDestinationPolicy | None:
+        """Return the optional project-level PO destination policy.
+
+        Args:
+            self:
+                Registered site aggregate.
+
+        Returns:
+            POCatalogDestinationPolicy | None:
+                Explicit project override or ``None``.
+        """
+        return self.project.catalog_destination_override
 
     @property
     def is_active(self) -> bool:

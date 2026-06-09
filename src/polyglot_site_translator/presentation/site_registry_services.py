@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
 
@@ -35,6 +35,15 @@ from polyglot_site_translator.domain.site_registry.errors import (
 from polyglot_site_translator.domain.site_registry.models import (
     RegisteredSite,
     SiteRegistrationInput,
+)
+from polyglot_site_translator.domain.source_audit.catalog_destinations import (
+    POCatalogDestinationSettings,
+)
+from polyglot_site_translator.domain.source_audit.errors import SourceAuditError
+from polyglot_site_translator.domain.source_audit.models import (
+    SourceAuditProgress,
+    SourceAuditResult,
+    SourceCatalogGenerationResult,
 )
 from polyglot_site_translator.domain.sync.errors import (
     SYNC_SCOPE_RESOLUTION_ERRORS,
@@ -86,6 +95,12 @@ from polyglot_site_translator.presentation.view_models import (
     build_translation_options,
     no_remote_editor_values,
     translation_option_values,
+)
+from polyglot_site_translator.presentation.workflow_summary_builders import (
+    build_po_processing_summary_view_model,
+    build_source_catalog_generation_summary_view_model,
+    build_unconfigured_po_processing_summary,
+    enabled_label,
 )
 from polyglot_site_translator.services.framework_sync_scope import (
     FrameworkSyncScopeService,
@@ -223,6 +238,85 @@ class POProcessingWorkflowService(Protocol):
             value:
                 Structured value returned by this callable.
         """
+
+
+class SourceAuditWorkflowService(Protocol):
+    """Source-audit workflow behavior consumed by presentation adapters.
+
+    Attributes:
+        None:
+            This protocol declares behavior only.
+    """
+
+    def audit_site(
+        self,
+        site: RegisteredSite,
+        progress_callback: Callable[[SourceAuditProgress], None] | None = None,
+    ) -> SourceAuditResult:
+        """Run a dry-run source audit for one registered site.
+
+        Args:
+            self:
+                Source-audit workflow service.
+            site:
+                Registered site whose local workspace should be scanned.
+            progress_callback:
+                Optional observer receiving source-discovery and file progress.
+
+        Returns:
+            SourceAuditResult:
+                Dry-run source-audit result ready for presentation mapping.
+        """
+
+
+class SourceCatalogGenerationWorkflowService(Protocol):
+    """Source-catalog generation behavior consumed by presentation adapters.
+
+    Attributes:
+        None:
+            This protocol declares behavior only.
+    """
+
+    def generate_missing_entries(
+        self,
+        site: RegisteredSite,
+        cache_settings: POProcessingCacheSettings | None = None,
+        destination_settings: POCatalogDestinationSettings | None = None,
+        progress_callback: Callable[[SourceAuditProgress], None] | None = None,
+    ) -> SourceCatalogGenerationResult:
+        """Apply source-audit findings to project PO catalogs.
+
+        Args:
+            self:
+                Workflow implementation.
+            site:
+                Registered site receiving generated PO entries.
+            cache_settings:
+                Effective translation-cache settings for optional translation.
+            destination_settings:
+                Effective global and framework PO destination defaults.
+            progress_callback:
+                Optional observer receiving source-audit preflight progress.
+
+        Returns:
+            SourceCatalogGenerationResult:
+                Typed generation result for summary rendering.
+        """
+
+
+@dataclass(frozen=True)
+class SourceAuditWorkflowDependencies:
+    """Group source-audit preview and generation workflow dependencies.
+
+    Attributes:
+        audit_service:
+            Read-only source-audit workflow service.
+        catalog_generation_service:
+            Side-effecting PO catalog generation workflow service.
+    """
+
+    audit_service: SourceAuditWorkflowService | None = None
+    catalog_generation_service: SourceCatalogGenerationWorkflowService | None = None
 
 
 class SiteRegistryPresentationCatalogService(ProjectCatalogService):
@@ -364,6 +458,12 @@ class SiteRegistryPresentationManagementService(ProjectRegistryManagementService
                     report_inconsistencies=(
                         settings_state.app_settings.default_report_inconsistencies
                     ),
+                    scan_source_strings=(
+                        settings_state.app_settings.default_scan_source_strings
+                    ),
+                    generate_source_entries=(
+                        settings_state.app_settings.default_generate_source_entries
+                    ),
                 ),
             ),
             local_path=str(self._default_workspace_root() / "site"),
@@ -486,6 +586,32 @@ class SiteRegistryPresentationManagementService(ProjectRegistryManagementService
         ) as error:
             raise ControlledServiceError(str(error)) from error
         return _build_project_detail(site, detection_result)
+
+    def delete_project(self, project_id: str) -> None:
+        """Delete a persisted project registry record.
+
+        Args:
+            self:
+                Presentation management adapter.
+            project_id:
+                Persisted site/project identifier selected by the operator.
+
+        Returns:
+            None:
+                The backing site registry no longer contains the project.
+
+        Raises:
+            ControlledServiceError:
+                Raised when persistence or lookup errors occur.
+        """
+        try:
+            self._service.delete_site(project_id)
+        except (
+            SiteRegistryNotFoundError,
+            SiteRegistryConfigurationError,
+            SiteRegistryPersistenceError,
+        ) as error:
+            raise ControlledServiceError(str(error)) from error
 
     def test_remote_connection(
         self,
@@ -628,6 +754,7 @@ class SiteRegistryPresentationWorkflowService(ProjectWorkflowService):
         service: SiteRegistryWorkflowService,
         project_sync_service: ProjectSyncWorkflowService,
         po_processing_service: POProcessingWorkflowService | None = None,
+        source_audit_workflows: SourceAuditWorkflowDependencies | None = None,
         settings_service: TomlSettingsService | None = None,
     ) -> None:
         """Store the workflow services required by sync, audit, and translation actions.
@@ -641,6 +768,8 @@ class SiteRegistryPresentationWorkflowService(ProjectWorkflowService):
                 Value supplied to this callable.
             po_processing_service:
                 Value supplied to this callable.
+            source_audit_workflows:
+                Read-only and mutating source-audit workflow dependencies.
             settings_service:
                 Value supplied to this callable.
 
@@ -651,6 +780,11 @@ class SiteRegistryPresentationWorkflowService(ProjectWorkflowService):
         self._service = service
         self._project_sync_service = project_sync_service
         self._po_processing_service = po_processing_service
+        audit_workflows = source_audit_workflows or SourceAuditWorkflowDependencies()
+        self._source_audit_service = audit_workflows.audit_service
+        self._source_catalog_generation_service = (
+            audit_workflows.catalog_generation_service
+        )
         self._settings_service = settings_service
 
     def start_sync(
@@ -818,21 +952,60 @@ class SiteRegistryPresentationWorkflowService(ProjectWorkflowService):
             FrameworkDetectionError,
         ) as error:
             raise ControlledServiceError(str(error)) from error
-        if detection_result.matched:
-            return AuditSummaryViewModel(
-                status="completed",
-                findings_count=len(detection_result.evidence),
-                findings_summary="; ".join(detection_result.evidence),
+        source_audit_service = self._source_audit_service
+        if source_audit_service is None:
+            return _build_framework_audit_preview(detection_result)
+        if not detection_result.matched:
+            return self._build_unmatched_source_audit_or_preview(
+                site=site,
+                detection_result=detection_result,
+                source_audit_service=source_audit_service,
             )
-        warning_text = "; ".join(detection_result.warnings) or (
-            "No supported framework markers were detected."
+        audit_site = _site_with_framework(site, detection_result.framework_type)
+        try:
+            result = source_audit_service.audit_site(audit_site)
+        except SourceAuditError as error:
+            raise ControlledServiceError(str(error)) from error
+        return _build_source_audit_summary_view_model(
+            result=result,
+            detection_result=detection_result,
         )
-        return AuditSummaryViewModel(
-            status="completed",
-            findings_count=0,
-            findings_summary=(
-                f"No supported framework was detected for this project. {warning_text}"
-            ),
+
+    @staticmethod
+    def _build_unmatched_source_audit_or_preview(
+        *,
+        site: RegisteredSite,
+        detection_result: FrameworkDetectionResult,
+        source_audit_service: SourceAuditWorkflowService,
+    ) -> AuditSummaryViewModel:
+        """Run shared scanners for unmatched projects or return framework preview.
+
+        Args:
+            site:
+                Registered site whose original framework type is preserved.
+            detection_result:
+                Unmatched framework detection result.
+            source_audit_service:
+                Source-audit workflow service already checked by the caller.
+
+        Returns:
+            AuditSummaryViewModel:
+                Source-audit summary when shared scanners find issues,
+                otherwise the legacy no-framework preview.
+
+        Raises:
+            ControlledServiceError:
+                Raised when the source-audit service cannot complete.
+        """
+        try:
+            result = source_audit_service.audit_site(site)
+        except SourceAuditError as error:
+            raise ControlledServiceError(str(error)) from error
+        if result.summary.total_findings == 0:
+            return _build_framework_audit_preview(detection_result)
+        return _build_source_audit_summary_view_model(
+            result=result,
+            detection_result=detection_result,
         )
 
     def start_po_processing(
@@ -869,122 +1042,182 @@ class SiteRegistryPresentationWorkflowService(ProjectWorkflowService):
             SiteRegistryConfigurationError,
         ) as error:
             raise ControlledServiceError(str(error)) from error
-        if self._po_processing_service is None:
-            return POProcessingSummaryViewModel(
-                status="completed",
-                processed_families=0,
-                progress_current=0,
-                progress_total=0,
-                progress_is_indeterminate=False,
-                summary=(
-                    "PO processing service is not configured in this runtime. "
-                    "Families processed: 0 | Synchronized entries: 0 | "
-                    "Translated entries: 0 | Failed entries: 0 | Compiled MO files: 0"
-                ),
-                current_file=None,
-                current_entry=None,
-            )
-        processing_site = site
-        if request is not None:
-            processing_site = replace(
-                site,
-                project=replace(
-                    site.project,
-                    default_locale=request.locales,
-                    compile_mo=request.options.compile_mo,
-                    use_external_translator=request.options.use_external_translator,
-                    use_translation_cache=request.options.use_translation_cache,
-                    only_fuzzy=request.options.only_fuzzy,
-                    dry_run=request.options.dry_run,
-                    stats_only=request.options.stats_only,
-                    report_inconsistencies=request.options.report_inconsistencies,
-                ),
-            )
+        processor = self._po_processing_service
+        if processor is None:
+            return build_unconfigured_po_processing_summary()
+        processing_site = _site_with_translation_request(site, request)
         cache_settings = self._build_po_processing_cache_settings(processing_site)
+        source_preflight_summary = self._run_source_catalog_preflight(
+            processing_site,
+            cache_settings=cache_settings,
+            progress_callback=progress_callback,
+        )
+        result = self._process_po_site(
+            processor,
+            processing_site,
+            cache_settings=cache_settings,
+            progress_callback=progress_callback,
+        )
+        return build_po_processing_summary_view_model(
+            result=result,
+            processing_site=processing_site,
+            cache_settings=cache_settings,
+            source_preflight_summary=source_preflight_summary,
+        )
+
+    @staticmethod
+    def _process_po_site(
+        processor: POProcessingWorkflowService,
+        site: RegisteredSite,
+        *,
+        cache_settings: POProcessingCacheSettings,
+        progress_callback: Callable[[POProcessingProgress], None] | None,
+    ) -> POProcessingResult:
+        """Run the configured PO processor with controlled error translation.
+
+        Args:
+            processor:
+                Configured PO processing dependency validated by the caller.
+            site:
+                Effective site including project/run translation settings.
+            cache_settings:
+                Cache settings resolved from project and app settings.
+            progress_callback:
+                Optional progress observer for the background workflow.
+
+        Returns:
+            POProcessingResult:
+                Raw domain workflow result ready for presentation mapping.
+
+        Raises:
+            ControlledServiceError:
+                Raised when the PO processing service reports a typed failure.
+        """
         try:
-            result = self._po_processing_service.process_site(
-                processing_site,
+            return processor.process_site(
+                site,
                 cache_settings=cache_settings,
                 progress_callback=progress_callback,
             )
         except POProcessingError as error:
             raise ControlledServiceError(str(error)) from error
-        summary_lines = [
-            f"Files found: {result.files_found}",
-            f"Families found: {result.families_found}",
-            f"Families processed: {result.families_processed}",
-            f"PO files discovered: {result.files_discovered}",
-            f"Total entries: {result.entries_total}",
-            f"Missing entries: {result.entries_missing}",
-            f"Fuzzy entries: {result.entries_fuzzy}",
-            f"Completed from initial sync: {result.entries_completed_from_sync}",
-            f"Reused from other variant: {result.entries_reused_from_other_variant}",
-            f"Synchronized entries: {result.entries_synchronized}",
-            f"Translated entries: {result.entries_translated}",
-            f"Translated from cache: {result.entries_translated_from_cache}",
-            f"Translated via provider: {result.entries_translated_from_provider}",
-            f"Skipped by sync-only: {result.entries_skipped_sync_only}",
-            f"Failed entries: {result.entries_failed}",
-            f"Written PO files: {result.files_written}",
-            f"Compiled MO files: {result.mo_files_compiled}",
-            f"Translation cache: {'enabled' if result.cache_enabled else 'disabled'}",
-            f"Translation cache path: {cache_settings.cache_path}",
-            f"Only fuzzy: {'enabled' if processing_site.only_fuzzy else 'disabled'}",
-            f"Dry-run: {'enabled' if processing_site.dry_run else 'disabled'}",
-            f"Stats only: {'enabled' if processing_site.stats_only else 'disabled'}",
-            "Report inconsistencies: "
-            f"{'enabled' if processing_site.report_inconsistencies else 'disabled'}",
-        ]
-        if processing_site.report_inconsistencies:
-            summary_lines.append(
-                f"Translation inconsistencies: {result.variant_inconsistencies_found}"
+
+    def _run_source_catalog_preflight(
+        self,
+        site: RegisteredSite,
+        *,
+        cache_settings: POProcessingCacheSettings,
+        progress_callback: Callable[[POProcessingProgress], None] | None,
+    ) -> list[str]:
+        """Run optional read-only or mutating source preflight before translation.
+
+        Args:
+            self:
+                Workflow adapter holding source-generation dependencies.
+            site:
+                Effective translation site including per-run overrides.
+            cache_settings:
+                Shared cache settings retained for the generation contract.
+            progress_callback:
+                Optional translation observer receiving source-scan snapshots.
+
+        Returns:
+            list[str]:
+                Operator-facing source-preflight summary lines.
+
+        Raises:
+            ControlledServiceError:
+                Raised when an enabled source preflight is unavailable or fails.
+        """
+        if site.generate_source_entries and not site.scan_source_strings:
+            msg = "Source PO entry generation requires source scanning."
+            raise ControlledServiceError(msg)
+        if not site.scan_source_strings:
+            return []
+        if not site.generate_source_entries:
+            audit_service = self._source_audit_service
+            if audit_service is None:
+                msg = "Source audit is unavailable."
+                raise ControlledServiceError(msg)
+            try:
+                audit_result = audit_service.audit_site(
+                    site,
+                    progress_callback=_source_audit_progress_adapter(progress_callback),
+                )
+            except SourceAuditError as error:
+                raise ControlledServiceError(str(error)) from error
+            return [
+                f"Source scan findings: {audit_result.summary.total_findings}",
+                "Generate source entries: disabled",
+            ]
+        generation_service = self._source_catalog_generation_service
+        if generation_service is None:
+            msg = "Source catalog generation is unavailable."
+            raise ControlledServiceError(msg)
+        try:
+            generation_result = generation_service.generate_missing_entries(
+                _site_for_source_catalog_preflight(site),
+                cache_settings=cache_settings,
+                destination_settings=self._build_catalog_destination_settings(),
+                progress_callback=_source_audit_progress_adapter(progress_callback),
             )
-            summary_lines.append(
-                f"Variant differences found: {result.variant_differences_found}"
-            )
-        if result.variant_differences_found > 0:
-            summary_lines.append("Variant difference details:")
-            summary_lines.extend(result.variant_inconsistency_details)
-        if result.failures:
-            summary_lines.extend(
-                [
-                    "Failed items:",
-                    *[
-                        (
-                            f"- {failure.relative_path} | locale {failure.locale} | "
-                            f"msgid '{failure.msgid}' | {failure.error_message}"
-                        )
-                        for failure in result.failures
-                    ],
-                ]
-            )
-        if result.compilation_failures:
-            summary_lines.extend(
-                [
-                    "Failed MO files:",
-                    *[
-                        (
-                            f"- {failure.relative_path} | locale {failure.locale} | "
-                            f"mo '{failure.mo_path}' | {failure.error_message}"
-                        )
-                        for failure in result.compilation_failures
-                    ],
-                ]
-            )
-        return POProcessingSummaryViewModel(
-            status=(
-                "completed_with_errors"
-                if result.entries_failed > 0 or result.compilation_failures
-                else "completed"
-            ),
-            processed_families=result.families_processed,
-            progress_current=result.entries_synchronized + result.entries_translated,
-            progress_total=result.entries_pending,
-            progress_is_indeterminate=False,
-            summary="\n".join(summary_lines),
-            current_file=None,
-            current_entry=None,
+        except SourceAuditError as error:
+            raise ControlledServiceError(str(error)) from error
+        return _build_source_catalog_preflight_summary(generation_result)
+
+    def generate_source_audit_entries(
+        self,
+        project_id: str,
+        request: TranslationWorkflowRequestViewModel | None = None,
+    ) -> AuditSummaryViewModel:
+        """Generate missing PO entries from the selected project's source audit.
+
+        Args:
+            self:
+                Workflow presentation adapter.
+            project_id:
+                Persisted project identifier.
+            request:
+                Optional per-run translation option overrides.
+
+        Returns:
+            AuditSummaryViewModel:
+                UI-facing generation summary.
+
+        Raises:
+            ControlledServiceError:
+                Raised when lookup or generation cannot start.
+        """
+        if self._source_catalog_generation_service is None:
+            msg = "Source catalog generation is unavailable."
+            raise ControlledServiceError(msg)
+        try:
+            site = self._service.get_site(project_id)
+            detection_result = self._service.detect_framework(site.local_path)
+        except (
+            SiteRegistryNotFoundError,
+            SiteRegistryPersistenceError,
+            SiteRegistryConfigurationError,
+            FrameworkDetectionError,
+        ) as error:
+            raise ControlledServiceError(str(error)) from error
+        generation_site = (
+            _site_with_framework(site, detection_result.framework_type)
+            if detection_result.matched
+            else site
         )
+        generation_site = _site_with_translation_request(generation_site, request)
+        cache_settings = self._build_po_processing_cache_settings(generation_site)
+        destination_settings = self._build_catalog_destination_settings()
+        try:
+            result = self._source_catalog_generation_service.generate_missing_entries(
+                generation_site,
+                cache_settings=cache_settings,
+                destination_settings=destination_settings,
+            )
+        except SourceAuditError as error:
+            raise ControlledServiceError(str(error)) from error
+        return build_source_catalog_generation_summary_view_model(result)
 
     def _build_po_processing_cache_settings(
         self,
@@ -1019,6 +1252,237 @@ class SiteRegistryPresentationWorkflowService(ProjectWorkflowService):
             enabled=site.use_translation_cache,
             cache_path=settings_state.app_settings.translation_cache_path,
         )
+
+    def _build_catalog_destination_settings(self) -> POCatalogDestinationSettings:
+        """Return configured global and framework PO destination defaults.
+
+        Returns:
+            POCatalogDestinationSettings:
+                Explicit defaults loaded from settings or an empty policy set.
+
+        Raises:
+            ControlledServiceError:
+                Raised when persisted settings cannot be loaded.
+        """
+        if self._settings_service is None:
+            return POCatalogDestinationSettings()
+        try:
+            settings_state = self._settings_service.load_settings()
+        except ControlledServiceError as error:
+            raise ControlledServiceError(str(error)) from error
+        return settings_state.app_settings.source_catalog_destination_settings
+
+
+def _build_framework_audit_preview(
+    detection_result: FrameworkDetectionResult,
+) -> AuditSummaryViewModel:
+    """Build the legacy framework-detection audit preview.
+
+    Args:
+        detection_result:
+            Framework-detection outcome for the selected project.
+
+    Returns:
+        AuditSummaryViewModel:
+            Completed preview summary when source audit is unavailable or no
+            supported framework was detected.
+    """
+    if detection_result.matched:
+        return AuditSummaryViewModel(
+            status="completed",
+            findings_count=len(detection_result.evidence),
+            findings_summary="; ".join(detection_result.evidence),
+        )
+    warning_text = "; ".join(detection_result.warnings)
+    if not warning_text:
+        warning_text = "No supported framework markers were detected."
+    return AuditSummaryViewModel(
+        status="completed",
+        findings_count=0,
+        findings_summary=(
+            f"No supported framework was detected for this project. {warning_text}"
+        ),
+    )
+
+
+def _site_with_framework(site: RegisteredSite, framework_type: str) -> RegisteredSite:
+    """Return a site copy with a resolved framework type.
+
+    Args:
+        site:
+            Persisted site aggregate.
+        framework_type:
+            Framework type resolved by detection.
+
+    Returns:
+        RegisteredSite:
+            Site copy used for framework-specific source scanner selection.
+    """
+    return replace(
+        site,
+        project=replace(
+            site.project,
+            framework_type=framework_type,
+        ),
+    )
+
+
+def _site_with_translation_request(
+    site: RegisteredSite,
+    request: TranslationWorkflowRequestViewModel | None,
+) -> RegisteredSite:
+    """Apply optional per-run translation options to one registered site.
+
+    Args:
+        site:
+            Persisted site aggregate with project-level translation settings.
+        request:
+            Optional execution override from a presentation workflow.
+
+    Returns:
+        RegisteredSite:
+            Site copy with effective run settings, or the original site.
+    """
+    if request is None:
+        return site
+    return replace(
+        site,
+        project=replace(
+            site.project,
+            default_locale=request.locales,
+            compile_mo=request.options.compile_mo,
+            use_external_translator=request.options.use_external_translator,
+            use_translation_cache=request.options.use_translation_cache,
+            only_fuzzy=request.options.only_fuzzy,
+            dry_run=request.options.dry_run,
+            stats_only=request.options.stats_only,
+            report_inconsistencies=request.options.report_inconsistencies,
+            scan_source_strings=request.options.scan_source_strings,
+            generate_source_entries=request.options.generate_source_entries,
+        ),
+    )
+
+
+def _site_for_source_catalog_preflight(site: RegisteredSite) -> RegisteredSite:
+    """Disable duplicate side effects while generating source entries.
+
+    Args:
+        site:
+            Effective translation site whose source strings should be scanned.
+
+    Returns:
+        RegisteredSite:
+            Site copy that writes missing entries but leaves translation and MO
+            compilation to the regular PO workflow.
+    """
+    return replace(
+        site,
+        project=replace(
+            site.project,
+            compile_mo=False,
+            use_external_translator=False,
+            use_translation_cache=False,
+        ),
+    )
+
+
+def _build_source_catalog_preflight_summary(
+    result: SourceCatalogGenerationResult,
+) -> list[str]:
+    """Return translation-summary lines for one source-generation preflight.
+
+    Args:
+        result:
+            Typed source-catalog generation result.
+
+    Returns:
+        list[str]:
+            Operator-facing source-scan metrics appended to translation output.
+    """
+    return [
+        "Generate source entries: enabled",
+        f"Source scan findings: {result.audit.summary.total_findings}",
+        f"Source PO entries generated: {result.generated_entries}",
+        f"Source PO entries planned: {result.planned_entries}",
+        f"Source generation failures: {len(result.failures)}",
+    ]
+
+
+def _build_source_audit_summary_view_model(
+    *,
+    result: SourceAuditResult,
+    detection_result: FrameworkDetectionResult,
+) -> AuditSummaryViewModel:
+    """Map a source-audit result into the existing audit panel view model.
+
+    Args:
+        result:
+            Dry-run source-audit result.
+        detection_result:
+            Framework detection result used to select scanner strategy.
+
+    Returns:
+        AuditSummaryViewModel:
+            UI-facing audit summary with no parsing logic in the Kivy layer.
+    """
+    summary_lines = [
+        f"Source audit dry-run: {'enabled' if result.dry_run else 'disabled'}",
+        f"Framework: {detection_result.framework_type}",
+        f"Scanner origins: {_format_scanner_origins(result)}",
+        f"Candidates detected: {result.summary.total_candidates}",
+        f"Hardcoded strings: {result.summary.hardcoded_strings}",
+        f"Missing PO entries: {result.summary.missing_po_entries}",
+    ]
+    if detection_result.evidence:
+        framework_evidence = "; ".join(detection_result.evidence)
+        summary_lines.append(f"Framework evidence: {framework_evidence}")
+    if result.findings:
+        summary_lines.append("Findings:")
+        summary_lines.extend(_format_source_findings(result))
+    return AuditSummaryViewModel(
+        status="completed",
+        findings_count=result.summary.total_findings,
+        findings_summary="\n".join(summary_lines),
+    )
+
+
+def _format_scanner_origins(result: SourceAuditResult) -> str:
+    """Return scanner framework keys included in a source-audit result.
+
+    Args:
+        result:
+            Dry-run source-audit result.
+
+    Returns:
+        str:
+            Comma-separated scanner framework keys, or ``none`` when empty.
+    """
+    origins = [item.key for item in result.summary.by_framework]
+    if not origins:
+        return "none"
+    return ", ".join(origins)
+
+
+def _format_source_findings(result: SourceAuditResult) -> list[str]:
+    """Format source-audit findings as concise summary lines.
+
+    Args:
+        result:
+            Dry-run source-audit result.
+
+    Returns:
+        list[str]:
+            Human-readable finding lines with path, line, kind, and message.
+    """
+    return [
+        (
+            f"- {finding.candidate.location.relative_path}:"
+            f"{finding.candidate.location.line} | "
+            f"{finding.candidate.framework} | {finding.kind.value} | "
+            f"{finding.message}"
+        )
+        for finding in result.findings
+    ]
 
 
 def _build_editor_state(  # noqa: PLR0913
@@ -1137,6 +1601,7 @@ def _build_service_payload(editor: SiteEditorViewModel) -> SiteRegistrationInput
         **translation_option_values(editor.translation_options),
         remote_connection=remote_connection,
         is_active=editor.is_active,
+        catalog_destination_override=editor.catalog_destination_override,
     )
 
 
@@ -1186,6 +1651,8 @@ def _build_project_detail(
         dry_run=site.dry_run,
         stats_only=site.stats_only,
         report_inconsistencies=site.report_inconsistencies,
+        scan_source_strings=site.scan_source_strings,
+        generate_source_entries=site.generate_source_entries,
         configuration_summary=_build_configuration_summary(site),
         metadata_summary=_build_metadata_summary(site, detection_result),
         actions=[],
@@ -1218,11 +1685,14 @@ def _build_site_editor(site: RegisteredSite) -> SiteEditorViewModel:
             dry_run=site.dry_run,
             stats_only=site.stats_only,
             report_inconsistencies=site.report_inconsistencies,
+            scan_source_strings=site.scan_source_strings,
+            generate_source_entries=site.generate_source_entries,
             **no_remote_editor_values(),
             is_active=site.is_active,
             remote_verify_host=True,
             use_adapter_sync_filters=False,
             sync_rule_items=(),
+            catalog_destination_override=site.catalog_destination_override,
         )
     return SiteEditorViewModel(
         site_id=site.id,
@@ -1237,6 +1707,8 @@ def _build_site_editor(site: RegisteredSite) -> SiteEditorViewModel:
         dry_run=site.dry_run,
         stats_only=site.stats_only,
         report_inconsistencies=site.report_inconsistencies,
+        scan_source_strings=site.scan_source_strings,
+        generate_source_entries=site.generate_source_entries,
         connection_type=remote_connection.connection_type,
         remote_host=remote_connection.host,
         remote_port=str(remote_connection.port),
@@ -1249,6 +1721,7 @@ def _build_site_editor(site: RegisteredSite) -> SiteEditorViewModel:
         sync_rule_items=_build_override_editor_items(
             remote_connection.flags.sync_rule_overrides
         ),
+        catalog_destination_override=site.catalog_destination_override,
     )
 
 
@@ -1282,41 +1755,61 @@ def _build_configuration_summary(site: RegisteredSite) -> str:
         value:
             Structured value returned by this callable.
     """
-    if site.remote_connection is None:
-        compile_summary = "enabled" if site.compile_mo else "disabled"
-        translator_summary = "enabled" if site.use_external_translator else "disabled"
-        cache_summary = "enabled" if site.use_translation_cache else "disabled"
-        only_fuzzy_summary = "enabled" if site.only_fuzzy else "disabled"
-        dry_run_summary = "enabled" if site.dry_run else "disabled"
-        stats_only_summary = "enabled" if site.stats_only else "disabled"
-        inconsistency_summary = "enabled" if site.report_inconsistencies else "disabled"
-        return (
-            f"Locale: {site.default_locale} | Compile MO: {compile_summary} | "
-            f"External translator: {translator_summary} | "
-            f"Translation cache: {cache_summary} | Only fuzzy: {only_fuzzy_summary} | "
-            f"Dry-run: {dry_run_summary} | Stats only: {stats_only_summary} | "
-            f"Report inconsistencies: {inconsistency_summary} | "
-            "Remote connection: None"
-        )
-    sync_mode = (
-        "filtered" if site.remote_connection.flags.use_adapter_sync_filters else "full"
+    return " | ".join(
+        [
+            *_build_translation_configuration_parts(site),
+            _build_remote_configuration_part(site),
+        ]
     )
-    compile_summary = "enabled" if site.compile_mo else "disabled"
-    translator_summary = "enabled" if site.use_external_translator else "disabled"
-    cache_summary = "enabled" if site.use_translation_cache else "disabled"
-    only_fuzzy_summary = "enabled" if site.only_fuzzy else "disabled"
-    dry_run_summary = "enabled" if site.dry_run else "disabled"
-    stats_only_summary = "enabled" if site.stats_only else "disabled"
-    inconsistency_summary = "enabled" if site.report_inconsistencies else "disabled"
+
+
+def _build_translation_configuration_parts(site: RegisteredSite) -> list[str]:
+    """Build project translation setting summary parts.
+
+    Args:
+        site:
+            Persisted site aggregate.
+
+    Returns:
+        list[str]:
+            Stable text fragments used by project detail summaries.
+    """
+    return [
+        f"Locale: {site.default_locale}",
+        f"Compile MO: {enabled_label(site.compile_mo)}",
+        f"External translator: {enabled_label(site.use_external_translator)}",
+        f"Translation cache: {enabled_label(site.use_translation_cache)}",
+        f"Only fuzzy: {enabled_label(site.only_fuzzy)}",
+        f"Dry-run: {enabled_label(site.dry_run)}",
+        f"Stats only: {enabled_label(site.stats_only)}",
+        f"Report inconsistencies: {enabled_label(site.report_inconsistencies)}",
+        f"Scan source strings: {enabled_label(site.scan_source_strings)}",
+        f"Generate source entries: {enabled_label(site.generate_source_entries)}",
+    ]
+
+
+def _build_remote_configuration_part(site: RegisteredSite) -> str:
+    """Build the remote connection summary fragment for one site.
+
+    Args:
+        site:
+            Persisted site aggregate.
+
+    Returns:
+        str:
+            ``Remote connection: None`` when no remote config is stored,
+            otherwise connection type, host, path, and effective sync mode.
+    """
+    remote_connection = site.remote_connection
+    if remote_connection is None:
+        return "Remote connection: None"
+    sync_mode = (
+        "filtered" if remote_connection.flags.use_adapter_sync_filters else "full"
+    )
     return (
-        f"Locale: {site.default_locale} | Compile MO: {compile_summary} | "
-        f"External translator: {translator_summary} | "
-        f"Translation cache: {cache_summary} | Only fuzzy: {only_fuzzy_summary} | "
-        f"Dry-run: {dry_run_summary} | Stats only: {stats_only_summary} | "
-        f"Report inconsistencies: {inconsistency_summary} | "
-        f"Remote: {site.remote_connection.connection_type} "
-        f"{site.remote_connection.host}:{site.remote_connection.port} "
-        f"| Path: {site.remote_connection.remote_path} | Sync mode: {sync_mode}"
+        f"Remote: {remote_connection.connection_type} "
+        f"{remote_connection.host}:{remote_connection.port} "
+        f"| Path: {remote_connection.remote_path} | Sync mode: {sync_mode}"
     )
 
 
@@ -1616,6 +2109,51 @@ def _build_project_rule_overrides(
             )
         )
     return tuple(overrides)
+
+
+def _source_audit_progress_adapter(
+    progress_callback: Callable[[POProcessingProgress], None] | None,
+) -> Callable[[SourceAuditProgress], None] | None:
+    """Adapt source-file snapshots to the existing Translation progress contract.
+
+    Args:
+        progress_callback:
+            Optional Translation observer receiving PO-processing snapshots.
+
+    Returns:
+        Callable[[SourceAuditProgress], None] | None:
+            Source-audit observer or ``None`` when progress is not requested.
+    """
+    if progress_callback is None:
+        return None
+
+    def report_source_progress(progress: SourceAuditProgress) -> None:
+        """Publish one source-file snapshot through Translation progress state.
+
+        Args:
+            progress:
+                Source-audit progress snapshot to expose in Translation.
+
+        Returns:
+            None:
+                The adapted snapshot is forwarded to the outer observer.
+        """
+        progress_callback(
+            POProcessingProgress(
+                processed_families=0,
+                completed_entries=progress.scanned_files,
+                total_entries=progress.total_files,
+                files_discovered=0,
+                entries_synchronized=0,
+                entries_translated=0,
+                entries_failed=0,
+                message=progress.message,
+                current_file=progress.current_file,
+                progress_label="Source files scanned",
+            )
+        )
+
+    return report_source_progress
 
 
 def _build_resolved_rules_from_editor_items(

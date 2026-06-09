@@ -7,7 +7,6 @@ from collections.abc import Callable
 from kivy.uix.screenmanager import NoTransition, ScreenManager
 
 from polyglot_site_translator.presentation.frontend_shell import FrontendShell
-from polyglot_site_translator.presentation.kivy.screens.audit import AuditScreen
 from polyglot_site_translator.presentation.kivy.screens.dashboard import DashboardScreen
 from polyglot_site_translator.presentation.kivy.screens.po_processing import (
     POProcessingScreen,
@@ -26,13 +25,13 @@ from polyglot_site_translator.presentation.view_models import AppSettingsViewMod
 
 
 def build_root_widget(
-    shell: FrontendShell,
+    frontend_shell: FrontendShell,
     apply_runtime_settings: Callable[[AppSettingsViewModel], None] | None = None,
 ) -> ScreenManager:
     """Create the ScreenManager used by the Kivy app.
 
     Args:
-        shell:
+        frontend_shell:
             Value supplied to this callable.
         apply_runtime_settings:
             Value supplied to this callable.
@@ -43,37 +42,36 @@ def build_root_widget(
     """
     manager = ScreenManager(transition=NoTransition())
     screens = [
-        DashboardScreen(shell=shell, manager_ref=manager),
-        ProjectsScreen(shell=shell, manager_ref=manager),
-        ProjectDetailScreen(shell=shell, manager_ref=manager),
-        ProjectEditorScreen(shell=shell, manager_ref=manager),
-        SyncScreen(shell=shell, manager_ref=manager),
-        AuditScreen(shell=shell, manager_ref=manager),
-        POProcessingScreen(shell=shell, manager_ref=manager),
+        DashboardScreen(frontend_shell=frontend_shell, manager_ref=manager),
+        ProjectsScreen(frontend_shell=frontend_shell, manager_ref=manager),
+        ProjectDetailScreen(frontend_shell=frontend_shell, manager_ref=manager),
+        ProjectEditorScreen(frontend_shell=frontend_shell, manager_ref=manager),
+        SyncScreen(frontend_shell=frontend_shell, manager_ref=manager),
+        POProcessingScreen(frontend_shell=frontend_shell, manager_ref=manager),
         SettingsScreen(
-            shell=shell,
+            frontend_shell=frontend_shell,
             manager_ref=manager,
             apply_runtime_settings=apply_runtime_settings,
         ),
     ]
     for screen in screens:
         manager.add_widget(screen)
-    manager.current = _resolve_initial_screen_name(shell)
+    manager.current = _resolve_initial_screen_name(frontend_shell)
     return manager
 
 
-def _resolve_initial_screen_name(shell: FrontendShell) -> str:
+def _resolve_initial_screen_name(frontend_shell: FrontendShell) -> str:
     """Map the shell route to the corresponding screen name.
 
     Args:
-        shell:
+        frontend_shell:
             Value supplied to this callable.
 
     Returns:
         value:
             Structured value returned by this callable.
     """
-    route_name = shell.router.current.name
+    route_name = frontend_shell.router.current.name
     if route_name is RouteName.PROJECT_DETAIL:
         return "project_detail"
     if route_name is RouteName.PROJECT_EDITOR:

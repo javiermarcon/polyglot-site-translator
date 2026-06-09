@@ -74,6 +74,10 @@ Interpretation for this repository:
   `pyproject.toml`. Those bounds account for typed workflow DTOs and the
   current orchestration surfaces; new code must not exceed them, and repeated
   code remains a failing diagnostic rather than a tolerated exemption.
+- DeepSource high-risk cyclomatic complexity findings must be treated as
+  defects. Split presentation mappers, summary builders, and workflow
+  orchestration into small typed helpers before a function reaches high-risk
+  complexity.
 
 ---
 
@@ -163,6 +167,9 @@ Required:
 Forbidden:
 
 - `shell=True`
+- any Python call using a `shell=` keyword argument; use specific names such as
+  `frontend_shell` or `command_runner` so dependency injection cannot be
+  confused with subprocess shell execution
 - interpolated shell commands
 - executing untrusted shell input
 - destructive shell commands without explicit confirmation gates

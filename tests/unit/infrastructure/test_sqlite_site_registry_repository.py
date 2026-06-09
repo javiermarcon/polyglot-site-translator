@@ -21,6 +21,9 @@ from polyglot_site_translator.domain.site_registry.models import (
     RegisteredSite,
     SiteProject,
 )
+from polyglot_site_translator.domain.source_audit.catalog_destinations import (
+    POCatalogDestinationPolicy,
+)
 from polyglot_site_translator.domain.sync.scope import (
     ProjectSyncRuleOverride,
     SyncFilterType,
@@ -34,6 +37,7 @@ from polyglot_site_translator.infrastructure.settings import TomlSettingsService
 from polyglot_site_translator.infrastructure.site_registry_sqlite import (
     ConfiguredSqliteSiteRegistryRepository,
     SqliteSiteRegistryRepository,
+    _deserialize_catalog_destination_policy,
 )
 from polyglot_site_translator.infrastructure.site_secrets import (
     LocalKeySiteSecretCipher,
@@ -106,6 +110,58 @@ def test_sqlite_repository_roundtrips_the_compile_mo_preference(tmp_path: Path) 
     assert loaded_site.project.compile_mo is False
 
 
+def test_sqlite_repository_roundtrips_project_catalog_destination_override(
+    tmp_path: Path,
+) -> None:
+    """Verify sqlite repository persists an explicit project PO destination.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate typed JSON policy persistence.
+    """
+    repository = _build_repository(tmp_path)
+    override = POCatalogDestinationPolicy(
+        layout="wordpress-plugin",
+        relative_path_template="languages/{domain}-{locale}.po",
+        domain="shop",
+        allow_create=True,
+    )
+    site = _build_site(catalog_destination_override=override)
+
+    repository.create_site(site)
+
+    assert repository.get_site(site.id).catalog_destination_override == override
+
+
+@pytest.mark.parametrize(
+    "raw_policy",
+    (
+        "{",
+        "[]",
+        '{"layout": "custom"}',
+    ),
+)
+def test_sqlite_policy_deserialization_rejects_invalid_values(
+    raw_policy: str,
+) -> None:
+    """Reject malformed project PO destination policies loaded from SQLite.
+
+    Args:
+        raw_policy:
+            Invalid serialized SQLite policy value.
+
+    Returns:
+        None:
+            Assertions validate controlled persistence errors.
+    """
+    with pytest.raises(SiteRegistryPersistenceError):
+        _deserialize_catalog_destination_policy(raw_policy)
+
+
 def test_sqlite_repository_roundtrips_the_external_translator_preference(
     tmp_path: Path,
 ) -> None:
@@ -148,6 +204,50 @@ def test_sqlite_repository_roundtrips_the_translation_cache_preference(
     loaded_site = repository.get_site(site.id)
 
     assert loaded_site.project.use_translation_cache is False
+
+
+def test_sqlite_repository_roundtrips_the_source_scan_preference(
+    tmp_path: Path,
+) -> None:
+    """Verify SQLite persists the project-level source-scan preference.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate project-level translation preflight persistence.
+    """
+    repository = _build_repository(tmp_path)
+    site = _build_site(translation_modes={"scan_source_strings": True})
+
+    repository.create_site(site)
+    loaded_site = repository.get_site(site.id)
+
+    assert loaded_site.project.scan_source_strings is True
+
+
+def test_sqlite_repository_roundtrips_the_source_generation_preference(
+    tmp_path: Path,
+) -> None:
+    """Verify SQLite persists the project-level source-generation preference.
+
+    Args:
+        tmp_path:
+            Temporary workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate explicit catalog-mutation authorization.
+    """
+    repository = _build_repository(tmp_path)
+    site = _build_site(translation_modes={"generate_source_entries": True})
+
+    repository.create_site(site)
+    loaded_site = repository.get_site(site.id)
+
+    assert loaded_site.project.generate_source_entries is True
 
 
 def test_sqlite_repository_roundtrips_the_only_fuzzy_preference(tmp_path: Path) -> None:
@@ -987,6 +1087,7 @@ def _build_site(
     use_adapter_sync_filters: bool = False,
     sync_rule_overrides: tuple[ProjectSyncRuleOverride, ...] = (),
     translation_modes: dict[str, bool] | None = None,
+    catalog_destination_override: POCatalogDestinationPolicy | None = None,
 ) -> RegisteredSite:
     """Handle build site.
 
@@ -997,6 +1098,8 @@ def _build_site(
             Value supplied to this callable.
         translation_modes:
             Value supplied to this callable.
+        catalog_destination_override:
+            Optional explicit project PO destination policy.
 
     Returns:
         value:
@@ -1007,6 +1110,8 @@ def _build_site(
         "use_external_translator": True,
         "use_translation_cache": True,
         "only_fuzzy": False,
+        "scan_source_strings": False,
+        "generate_source_entries": False,
     }
     if translation_modes is not None:
         resolved_modes.update(translation_modes)
@@ -1022,6 +1127,9 @@ def _build_site(
             use_external_translator=resolved_modes["use_external_translator"],
             use_translation_cache=resolved_modes["use_translation_cache"],
             only_fuzzy=resolved_modes["only_fuzzy"],
+            scan_source_strings=resolved_modes["scan_source_strings"],
+            generate_source_entries=resolved_modes["generate_source_entries"],
+            catalog_destination_override=catalog_destination_override,
         ),
         remote_connection=RemoteConnectionConfig(
             id="remote-site-1",

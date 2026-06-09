@@ -103,6 +103,11 @@ class SiteRegistryService:
                     dry_run=registration.dry_run,
                     stats_only=registration.stats_only,
                     report_inconsistencies=registration.report_inconsistencies,
+                    scan_source_strings=registration.scan_source_strings,
+                    generate_source_entries=registration.generate_source_entries,
+                    catalog_destination_override=(
+                        registration.catalog_destination_override
+                    ),
                     is_active=registration.is_active,
                 ),
                 remote_connection=_resolve_remote_connection(
@@ -182,6 +187,11 @@ class SiteRegistryService:
                     dry_run=registration.dry_run,
                     stats_only=registration.stats_only,
                     report_inconsistencies=registration.report_inconsistencies,
+                    scan_source_strings=registration.scan_source_strings,
+                    generate_source_entries=registration.generate_source_entries,
+                    catalog_destination_override=(
+                        registration.catalog_destination_override
+                    ),
                     is_active=registration.is_active,
                 ),
                 remote_connection=_resolve_remote_connection(

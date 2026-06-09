@@ -7,6 +7,11 @@ from typing import Any, cast
 
 import pytest
 
+from polyglot_site_translator.domain.source_audit.catalog_destinations import (
+    FrameworkPOCatalogDestinationPolicy,
+    POCatalogDestinationPolicy,
+    POCatalogDestinationSettings,
+)
 from polyglot_site_translator.domain.sync.scope import (
     AdapterSyncScopeSettings,
     ConfiguredSyncRule,
@@ -103,6 +108,8 @@ def test_save_settings_writes_toml_and_roundtrips_values(tmp_path: Path) -> None
             default_dry_run=True,
             default_stats_only=True,
             default_report_inconsistencies=True,
+            default_scan_source_strings=True,
+            default_generate_source_entries=True,
         )
     )
 
@@ -128,7 +135,54 @@ def test_save_settings_writes_toml_and_roundtrips_values(tmp_path: Path) -> None
     assert reloaded_state.app_settings.default_dry_run is True
     assert reloaded_state.app_settings.default_stats_only is True
     assert reloaded_state.app_settings.default_report_inconsistencies is True
+    assert reloaded_state.app_settings.default_scan_source_strings is True
+    assert reloaded_state.app_settings.default_generate_source_entries is True
     assert 'theme_mode = "dark"' in settings_path.read_text(encoding="utf-8")
+
+
+def test_save_settings_roundtrips_source_catalog_destination_defaults(
+    tmp_path: Path,
+) -> None:
+    """Verify TOML settings persist global and framework PO destination defaults.
+
+    Args:
+        tmp_path:
+            Temporary settings workspace supplied by pytest.
+
+    Returns:
+        None:
+            Assertions validate typed three-level policy support.
+    """
+    service = TomlSettingsService(tmp_path / SETTINGS_FILENAME)
+    settings = POCatalogDestinationSettings(
+        global_default=POCatalogDestinationPolicy(
+            layout="global",
+            relative_path_template="languages/{locale}.po",
+            allow_create=True,
+        ),
+        framework_defaults=(
+            FrameworkPOCatalogDestinationPolicy(
+                framework_type="flask",
+                policy=POCatalogDestinationPolicy(
+                    layout="flask-babel",
+                    relative_path_template=(
+                        "translations/{locale}/LC_MESSAGES/{domain}.po"
+                    ),
+                    domain="messages",
+                    allow_create=True,
+                ),
+            ),
+        ),
+    )
+
+    service.save_settings(
+        AppSettingsViewModel(source_catalog_destination_settings=settings)
+    )
+
+    assert (
+        service.load_settings().app_settings.source_catalog_destination_settings
+        == settings
+    )
 
 
 def test_save_settings_roundtrips_sync_scope_settings(tmp_path: Path) -> None:
@@ -340,6 +394,22 @@ def test_load_settings_rejects_invalid_translation_defaults(tmp_path: Path) -> N
                 r"'default_report_inconsistencies' must be a boolean\."
             ),
         ),
+        (
+            '[app]\nlast_opened_screen = "dashboard"\n'
+            '[translation]\ndefault_scan_source_strings = "yes"\n',
+            (
+                r"The translation setting "
+                r"'default_scan_source_strings' must be a boolean\."
+            ),
+        ),
+        (
+            '[app]\nlast_opened_screen = "dashboard"\n'
+            '[translation]\ndefault_generate_source_entries = "yes"\n',
+            (
+                r"The translation setting "
+                r"'default_generate_source_entries' must be a boolean\."
+            ),
+        ),
     ],
 )
 def test_load_settings_rejects_invalid_translation_section_shapes(
@@ -367,6 +437,64 @@ def test_load_settings_rejects_invalid_translation_section_shapes(
 
     with pytest.raises(ControlledServiceError, match=expected_message):
         service.load_settings()
+
+
+@pytest.mark.parametrize(
+    ("document", "expected_message"),
+    [
+        (
+            "source_catalog_generation = 3\n",
+            r"The \[source_catalog_generation\] settings section must be a "
+            r"TOML table\.",
+        ),
+        (
+            "[source_catalog_generation]\nglobal_default = 3\n",
+            r"The source catalog global_default setting must be a TOML table\.",
+        ),
+        (
+            "[source_catalog_generation]\nframework_defaults = 3\n",
+            r"The source catalog framework_defaults setting must be a TOML array\.",
+        ),
+        (
+            "[source_catalog_generation]\nframework_defaults = [3]\n",
+            r"Each source catalog framework default must be a TOML table\.",
+        ),
+        (
+            '[[source_catalog_generation.framework_defaults]]\nlayout = "flask"\n'
+            'relative_path_template = "translations/{locale}.po"\n',
+            r"Each source catalog framework default requires framework_type\.",
+        ),
+        (
+            '[source_catalog_generation.global_default]\nlayout = ""\n'
+            'relative_path_template = "translations/{locale}.po"\n',
+            r"Source catalog destination policy requires a non-empty layout\.",
+        ),
+    ],
+)
+def test_load_settings_rejects_invalid_source_catalog_defaults(
+    tmp_path: Path,
+    document: str,
+    expected_message: str,
+) -> None:
+    """Verify TOML settings reject malformed source catalog defaults.
+
+    Args:
+        tmp_path:
+            Temporary settings workspace supplied by pytest.
+        document:
+            Invalid TOML source catalog settings.
+        expected_message:
+            Controlled error fragment expected from validation.
+
+    Returns:
+        None:
+            Assertions validate explicit source catalog settings errors.
+    """
+    settings_path = tmp_path / SETTINGS_FILENAME
+    settings_path.write_text(document, encoding="utf-8")
+
+    with pytest.raises(ControlledServiceError, match=expected_message):
+        TomlSettingsService(settings_path).load_settings()
 
 
 def test_read_translation_default_only_fuzzy_rejects_invalid_section() -> None:
@@ -1181,6 +1309,24 @@ def test_translation_helpers_reject_non_table_sections_directly() -> None:
         match=r"The \[translation\] settings section must be a TOML table\.",
     ):
         SETTINGS_MODULE._read_translation_default_report_inconsistencies(
+            {"translation": 3},
+            False,
+        )
+
+    with pytest.raises(
+        ControlledServiceError,
+        match=r"The \[translation\] settings section must be a TOML table\.",
+    ):
+        SETTINGS_MODULE._read_translation_default_scan_source_strings(
+            {"translation": 3},
+            False,
+        )
+
+    with pytest.raises(
+        ControlledServiceError,
+        match=r"The \[translation\] settings section must be a TOML table\.",
+    ):
+        SETTINGS_MODULE._read_translation_default_generate_source_entries(
             {"translation": 3},
             False,
         )

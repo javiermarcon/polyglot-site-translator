@@ -69,7 +69,7 @@ def test_projects_screen_refresh_and_navigation_cover_empty_and_populated_states
     shell.open_projects()
     root.current = "projects"
     projects_screen.refresh()
-    assert len(projects_screen._project_buttons) == 2
+    assert projects_screen.visible_project_action_counts() == (2, 2)
 
     projects_screen._open_project("wp-site")
     assert root.current == "project_detail"
@@ -80,6 +80,59 @@ def test_projects_screen_refresh_and_navigation_cover_empty_and_populated_states
     root.current = "projects"
     projects_screen._open_create_project()
     assert root.current == "project_editor"
+
+
+def test_projects_screen_delete_action_requires_confirmation(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """Verify projects screen routes deletion through a confirmation popup.
+
+    Args:
+        monkeypatch:
+            Pytest monkeypatch helper used to replace the popup opener.
+
+    Returns:
+        None:
+            Assertions validate the confirmation payload and shell state.
+    """
+    app = cast(Any, create_kivy_app(services=build_seeded_services()))
+    root = app.build()
+    projects_screen = root.get_screen("projects")
+    app.shell.open_projects()
+    root.current = "projects"
+    captured_callbacks: list[Any] = []
+    captured_messages: list[str] = []
+
+    def _capture_confirmation(**kwargs: Any) -> None:
+        """Capture confirmation arguments instead of opening a Kivy popup.
+
+        Args:
+            **kwargs:
+                Confirmation dialog keyword arguments.
+
+        Returns:
+            None:
+                The callback and message are stored for assertions.
+        """
+        captured_messages.append(kwargs["message"])
+        captured_callbacks.append(kwargs["on_confirm"])
+
+    monkeypatch.setattr(
+        "polyglot_site_translator.presentation.kivy.screens.projects."
+        "open_confirmation_dialog",
+        _capture_confirmation,
+    )
+
+    projects_screen.open_delete_project_confirmation("wp-site", "Marketing Site")
+
+    assert "Marketing Site" in captured_messages[0]
+    assert [project.id for project in app.shell.projects_state.projects] == [
+        "wp-site",
+        "dj-admin",
+    ]
+    captured_callbacks[0]()
+    assert [project.id for project in app.shell.projects_state.projects] == ["dj-admin"]
+    assert root.current == "projects"
 
 
 def test_project_detail_screen_refresh_edit_sync_and_audit_actions_navigate() -> None:
@@ -142,11 +195,6 @@ def test_project_detail_screen_refresh_edit_sync_and_audit_actions_navigate() ->
     detail_screen.trigger_start_sync_to_remote()
     assert detail_screen.sync_progress_popup is not None
 
-    shell.select_project("wp-site")
-    root.current = "project_detail"
-    detail_screen._start_audit()
-    assert root.current == "audit"
-
 
 def test_project_detail_hides_empty_available_actions_copy() -> None:
     """Verify project detail hides empty available action copy.
@@ -195,7 +243,7 @@ def test_project_detail_screen_po_processing_and_back_navigation() -> None:
     root.current = "project_detail"
     detail_screen._start_po_processing()
     assert detail_screen._po_locale_popup is not None
-    assert len(detail_screen._po_locale_popup._toggle_rows) == 7
+    assert len(detail_screen._po_locale_popup._toggle_rows) == 9
     assert tuple(detail_screen._po_locale_popup.size_hint) == (0.86, 0.9)
     detail_screen._confirm_po_processing(
         TranslationWorkflowRequestViewModel(
@@ -242,18 +290,6 @@ def test_workflow_screens_render_empty_and_loaded_states_and_return_to_detail() 
     assert root.current == "project_detail"
 
     shell.select_project("wp-site")
-    audit_screen = root.get_screen("audit")
-    shell.audit_state = None
-    audit_screen.refresh()
-    assert audit_screen.summary_text == "No audit action started."
-    shell.start_audit()
-    audit_screen.refresh()
-    assert "Findings: 0" in audit_screen.summary_text
-    assert "No supported framework was detected" in audit_screen.summary_text
-    audit_screen._back_to_project()
-    assert root.current == "project_detail"
-
-    shell.select_project("wp-site")
     po_screen = root.get_screen("po_processing")
     shell.po_processing_state = None
     po_screen.refresh()
@@ -273,8 +309,8 @@ def test_workflow_screens_render_empty_and_loaded_states_and_return_to_detail() 
     assert root.current == "project_detail"
 
 
-def test_sync_and_audit_screens_back_navigation_without_selected_project() -> None:
-    """Verify sync and audit screens back navigation without selected project.
+def test_sync_screen_back_navigation_without_selected_project() -> None:
+    """Verify sync-screen back navigation without selected project.
 
     Returns:
         value:
@@ -288,11 +324,6 @@ def test_sync_and_audit_screens_back_navigation_without_selected_project() -> No
     sync_screen = root.get_screen("sync")
     root.current = "sync"
     sync_screen._back_to_project()
-    assert root.current == "project_detail"
-
-    audit_screen = root.get_screen("audit")
-    root.current = "audit"
-    audit_screen._back_to_project()
     assert root.current == "project_detail"
 
 

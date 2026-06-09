@@ -56,13 +56,15 @@ class ProjectEditorScreen(BaseShellScreen):
         None: This type does not declare class-level attributes.
     """
 
-    def __init__(self, *, shell: FrontendShell, manager_ref: ScreenManager) -> None:
+    def __init__(
+        self, *, frontend_shell: FrontendShell, manager_ref: ScreenManager
+    ) -> None:
         """Build the editable project form and cache widget references for refreshes.
 
         Args:
             self:
                 Value supplied to this callable.
-            shell:
+            frontend_shell:
                 Value supplied to this callable.
             manager_ref:
                 Value supplied to this callable.
@@ -77,7 +79,7 @@ class ProjectEditorScreen(BaseShellScreen):
             subtitle=(
                 "Create or update site registry records without exposing SQL in the UI."
             ),
-            frontend_shell=shell,
+            frontend_shell=frontend_shell,
             manager_ref=manager_ref,
         )
         self.add_nav_button("Back to Projects", self._back_to_projects, primary=False)
@@ -93,6 +95,8 @@ class ProjectEditorScreen(BaseShellScreen):
         self._dry_run_switch: Switch | None = None
         self._stats_only_switch: Switch | None = None
         self._report_inconsistencies_switch: Switch | None = None
+        self._scan_source_strings_switch: Switch | None = None
+        self._generate_source_entries_switch: Switch | None = None
         self._connection_type_spinner: Spinner | None = None
         self._remote_host_input: TextInput | None = None
         self._remote_port_input: TextInput | None = None
@@ -384,6 +388,14 @@ class ProjectEditorScreen(BaseShellScreen):
                 state.editor.report_inconsistencies
             )
         )
+        card.add_widget(
+            self._build_scan_source_strings_toggle(state.editor.scan_source_strings)
+        )
+        card.add_widget(
+            self._build_generate_source_entries_toggle(
+                state.editor.generate_source_entries
+            )
+        )
         return card
 
     def _build_remote_fields(
@@ -504,6 +516,8 @@ class ProjectEditorScreen(BaseShellScreen):
         self._dry_run_switch = None
         self._stats_only_switch = None
         self._report_inconsistencies_switch = None
+        self._scan_source_strings_switch = None
+        self._generate_source_entries_switch = None
         self._connection_type_spinner = None
         self._remote_host_input = None
         self._remote_port_input = None
@@ -771,6 +785,73 @@ class ProjectEditorScreen(BaseShellScreen):
             size=(72, 36),
         )
         row.add_widget(self._report_inconsistencies_switch)
+        card.add_widget(row)
+        return card
+
+    def _build_scan_source_strings_toggle(self, is_enabled: bool) -> SurfaceBoxLayout:
+        """Build the source-scan toggle for translation preflight generation.
+
+        Args:
+            self:
+                Project editor constructing translation controls.
+            is_enabled:
+                Persisted project-level source-scan preference.
+
+        Returns:
+            SurfaceBoxLayout:
+                Themed editor card containing the project toggle.
+        """
+        card = build_editor_control_card(title="Scan Source Strings")
+        row = BoxLayout(
+            orientation="horizontal", spacing=12, size_hint_y=None, height=40
+        )
+        row.add_widget(
+            WrappedLabel(
+                text=(
+                    "Discover missing gettext source strings and add reviewed "
+                    "entries before translating catalogs."
+                )
+            )
+        )
+        self._scan_source_strings_switch = Switch(
+            active=is_enabled,
+            size_hint=(None, None),
+            size=(72, 36),
+        )
+        row.add_widget(self._scan_source_strings_switch)
+        card.add_widget(row)
+        return card
+
+    def _build_generate_source_entries_toggle(
+        self, is_enabled: bool
+    ) -> SurfaceBoxLayout:
+        """Build the source-generation toggle for Translation.
+
+        Args:
+            self:
+                Project editor constructing translation controls.
+            is_enabled:
+                Persisted project-level source-generation preference.
+
+        Returns:
+            SurfaceBoxLayout:
+                Themed editor card containing the project toggle.
+        """
+        card = build_editor_control_card(title="Generate Missing PO Entries")
+        row = BoxLayout(
+            orientation="horizontal", spacing=12, size_hint_y=None, height=40
+        )
+        row.add_widget(
+            WrappedLabel(
+                text="Persist scanned missing gettext strings before translation."
+            )
+        )
+        self._generate_source_entries_switch = Switch(
+            active=is_enabled,
+            size_hint=(None, None),
+            size=(72, 36),
+        )
+        row.add_widget(self._generate_source_entries_switch)
         card.add_widget(row)
         return card
 
@@ -1427,6 +1508,16 @@ class ProjectEditorScreen(BaseShellScreen):
                 if self._report_inconsistencies_switch is not None
                 else state.editor.report_inconsistencies
             ),
+            scan_source_strings=(
+                self._scan_source_strings_switch.active
+                if self._scan_source_strings_switch is not None
+                else state.editor.scan_source_strings
+            ),
+            generate_source_entries=(
+                self._generate_source_entries_switch.active
+                if self._generate_source_entries_switch is not None
+                else state.editor.generate_source_entries
+            ),
             connection_type=self._spinner_value_or_fallback(
                 options=state.connection_type_options,
                 field=self._connection_type_spinner,
@@ -1465,6 +1556,7 @@ class ProjectEditorScreen(BaseShellScreen):
                 if sync_rule_items is None
                 else sync_rule_items
             ),
+            catalog_destination_override=state.editor.catalog_destination_override,
         )
 
     def _bind_connection_test_state_updates(

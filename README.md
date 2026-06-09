@@ -13,8 +13,8 @@ The repository is in an early but functional stage. It currently includes:
 
 - a Kivy frontend under `src/polyglot_site_translator/`
 - screen navigation with `ScreenManager`
-- dashboard, projects, project detail, project editor, sync, audit, and PO
-  processing screens
+- dashboard, projects, project detail, project editor, sync, and PO processing
+  screens; source-scan actions and summaries live inside Translation
 - a small Kivy design system with centralized spacing, typography, radius,
   component sizes, surfaces, actions, and reusable form widgets
 - gettext-backed UI localization with English as the default language and a
@@ -25,8 +25,11 @@ The repository is in an early but functional stage. It currently includes:
   `default_project_locale`, `default_compile_mo`,
   `default_use_external_translator`, `default_use_translation_cache`,
   `translation_cache_path`, `default_only_fuzzy`, `default_dry_run`,
-  `default_stats_only`, and `default_report_inconsistencies`
+  `default_stats_only`, `default_report_inconsistencies`, and
+  `default_scan_source_strings`, and `default_generate_source_entries`
 - SQLite-backed `site_registry` persistence
+- confirmed project deletion from the Projects list, removing only the local
+  registry entry and leaving project files on disk untouched
 - SQLite-backed shared sync rules (`global` / `framework`) and
   `use_gitignore_rules`
 - configurable SQLite database directory and filename
@@ -67,9 +70,31 @@ The repository is in an early but functional stage. It currently includes:
 - framework-aware `.mo` compilation: Django projects try
   `manage.py compilemessages` first and fall back to the shared `polib`
   compiler if that command fails
+- a first production source-audit dry-run workflow that scans Django, Flask,
+  WordPress, and JavaScript sources for hardcoded visible strings and gettext
+  calls missing from discovered `.po` catalogs without modifying `.po` files;
+  PHP and JavaScript literal scanning preserves language-specific backslash
+  escapes instead of interpreting them as Python escapes
+- an opt-in source-audit generation preflight inside `Translate` that appends
+  missing gettext entries without overwriting translations; Django projects
+  attempt bounded
+  `manage.py makemessages` extraction first, while dry-run skips writes,
+  extraction, and `.mo` compilation
+- explicit PO catalog destination resolution before source-audit writes:
+  existing compatible catalogs win, then project overrides, framework
+  defaults, and global defaults; missing catalogs are created only when the
+  selected policy explicitly allows creation
+- opt-in automatic translation after source-audit generation through the
+  existing PO workflow, including persistent cache reuse, item-level failures,
+  and `dry-run` / `stats-only` side-effect isolation
 - a `Translate` action with a pre-run popup for locale and per-run option
   overrides
 - progress based on completed gettext entries
+- source-preflight progress based on scanned files, with the current source
+  path visible before regular PO processing starts
+- background source scanning with per-file progress and cooperative JavaScript
+  parsing so long source assets remain observable without omitting accepted
+  source files
 - traceable PO progress with current file and current `msgid`
 - gettext identity support through `msgctxt`, `msgid`, and `msgid_plural`
 - PO processing summaries aligned with the previous `ProcessStats` metrics
@@ -90,7 +115,6 @@ The repository is in an early but functional stage. It currently includes:
 Not yet fully implemented:
 
 - advanced selective-sync profiles by environment or direction
-- the production source-audit scanner
 - final report generation
 
 ## Goals
@@ -130,6 +154,8 @@ Current important modules:
 - `domain/framework_detection/`: framework detection contracts, typed results,
   and ambiguity errors
 - `domain/po_processing/`: shared PO processing models, contracts, and errors
+- `domain/source_audit/`: typed source-audit candidates, findings, summaries,
+  and errors
 - `services/site_registry.py`: site registry validation and CRUD orchestration
 - `services/remote_connections.py`: remote catalog, validation, and connection
   tests
@@ -139,10 +165,13 @@ Current important modules:
 - `services/framework_sync_scope.py`: framework/adapter sync-scope resolution
 - `services/po_processing.py`: PO discovery, family grouping, and translation
   synchronization
+- `services/source_audit.py`: dry-run source scanning and PO comparison
 - `adapters/base.py`: discoverable framework adapter contract
 - `adapters/framework_registry.py`: dynamic adapter registry and resolver
 - `adapters/wordpress.py`, `adapters/django.py`, `adapters/flask.py`:
   framework-specific detection and structured evidence
+- `adapters/*_source_audit.py`: framework-specific source-audit scanners for
+  Django, Flask, WordPress, and shared JavaScript strings
 - `infrastructure/settings.py`: TOML-backed per-user settings persistence
 - `infrastructure/database_location.py`: final SQLite path resolution
 - `infrastructure/site_registry_sqlite.py`: real SQLite repository
@@ -179,13 +208,16 @@ The UI must not talk directly to:
 The frontend includes:
 
 - Dashboard as the main entry point
-- Projects list backed by persisted SQLite records
+- Projects list backed by persisted SQLite records, including a confirmed
+  delete action for removing registry entries without deleting workspace files
 - Project Detail enriched with framework detection metadata
 - Project Editor with `General Settings`, `Translation Settings`,
   `Remote Connection Settings`, and `Sync Settings`
 - a `Test Connection` action resolved through services
 - bidirectional sync summary screens and progress popup
-- audit preview backed by framework detection
+- source scanning and optional PO-entry generation inside the background
+  `Translate` workflow, backed by framework detection, adapter scanners, and
+  read-only PO comparison
 - real PO processing summary and pre-run `Translate` popup; Django projects
   use Django's `compilemessages` command for `.mo` compilation when possible
 - general Settings with TOML persistence and translation defaults
@@ -193,8 +225,10 @@ The frontend includes:
 
 The selected project context is preserved across navigation. The main
 create/list/detail/update, bidirectional sync, and PO-processing flows use real
-services; unfinished audit behavior remains behind the same UI-facing
-contracts.
+services. Translation can opt into a real source-scan preflight through global
+defaults, persisted project settings, and per-run popup overrides. PO-entry
+generation has its own opt-in toggle at the same levels; final export/report
+rendering is still pending.
 
 ## UI Localization
 
@@ -269,6 +303,19 @@ python -m pip install -r requirements/django.txt
 
 If Django is not installed or `compilemessages` fails, the workflow logs the
 captured subprocess reason and falls back to the shared `polib` compiler.
+Source-audit catalog generation also attempts `manage.py makemessages -l
+<locale> --domain django` from the project root before shared PO insertion.
+Its failure is reported without discarding the shared insertion result.
+WordPress and Flask never invent missing catalog locations. Configure optional
+global and framework defaults in `settings.toml` under
+`[source_catalog_generation.global_default]` and
+`[[source_catalog_generation.framework_defaults]]`; project overrides have
+priority over both persisted defaults. Each policy declares `layout`,
+`relative_path_template`, optional `domain`, and `allow_create`.
+When external translation is enabled for the effective project or run,
+persisted source-audit entries continue through the existing PO processing
+pipeline. Cache reuse, provider failures, and optional MO compilation therefore
+follow the same rules as the regular translation workflow.
 
 ## Running The App
 
@@ -331,6 +378,9 @@ Pylint analyzes production, test, and BDD code with its checks enabled.
 event wiring is analyzed without suppressing unrelated diagnostics.
 Repository-wide design ceilings are declared in `pyproject.toml`; duplicate
 code remains an enforced Pylint failure requiring shared ownership.
+DeepSource-style security and complexity findings are treated as quality
+failures too: Python call keywords must not be named `shell`, and high-risk
+cyclomatic complexity must be reduced through helper extraction.
 
 The repository follows mandatory BDD + TDD for non-trivial work:
 

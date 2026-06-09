@@ -52,6 +52,9 @@ The application needs a lightweight embedded database for site definitions, path
 - Persistence logic must be centralized.
 - Schema changes must remain explicit and testable.
 - UI must not talk to SQLite directly.
+- Project deletion is a registry operation only: UI confirmation removes the
+  local SQLite record through services and deliberately leaves workspace files
+  untouched.
 
 ---
 
@@ -165,7 +168,10 @@ The project is no longer WordPress-only. WordPress, Django, Flask, and future ta
 ## AD-007: Source auditing expands beyond `.po`
 
 **Decision**
-The project must support broader source auditing beyond gettext files.
+The project supports a first source-audit stage beyond gettext files. The
+stage scans source and templates, compares gettext-wrapped candidates against
+discovered PO catalogs, and returns typed dry-run findings without writing
+`.po`, translating entries, or compiling `.mo`.
 
 **Why**
 Real-world localization issues also exist in PHP, Python, JS, JSON, templates, framework configuration, builder-managed content, and misused gettext patterns.
@@ -174,7 +180,109 @@ Real-world localization issues also exist in PHP, Python, JS, JSON, templates, f
 
 - Findings must have typed representations.
 - Scanners must be composable and extensible.
+- Framework-specific scanning rules belong in adapter scanner modules, while
+  PO comparison stays in the shared source-audit service.
+- The first production scanners cover Django, Flask, WordPress, and shared
+  JavaScript visible strings with a shared false-positive policy for technical
+  literals.
 - Reporting must work over normalized findings.
+
+---
+
+## AD-007b: Apply reviewed source findings through shared PO persistence
+
+**Decision**
+Source-audit generation is an explicit second-stage workflow. It appends
+reviewed missing gettext entries through the shared PO repository without
+overwriting existing translations. Django catalog preparation is isolated in
+a framework-specific strategy that attempts bounded per-locale
+`manage.py makemessages` commands before shared insertion. WordPress and Flask
+use shared insertion directly.
+Catalog destination selection is a dedicated shared resolver. It reuses an
+existing compatible catalog first, then evaluates explicit configuration with
+`project override > framework default > global default` precedence. WordPress
+and Flask may create a missing catalog only from an explicit policy that
+allows creation. Django continues to prefer `makemessages`; it never invents a
+path outside Django extraction or explicit configuration.
+
+**Why**
+Scanning and mutation need separate operator-configurable modes inside the
+background `Translate` workflow. Django extraction has framework-specific
+subprocess semantics, while gettext entry persistence
+and optional MO compilation are shared capabilities that must not be
+duplicated.
+
+**Implications**
+
+- Dry-run executes no catalog writes, `makemessages`, or MO compilation.
+- Django subprocesses use argument lists, project-root working directories,
+  explicit timeouts, and typed command results.
+- A Django extraction failure is reported without discarding a possible shared
+  insertion result.
+- Existing MO compilation strategies remain the only compilation path after
+  successful writes.
+- Dry-run resolves and reports destination previews without creating catalogs.
+- Unresolved destinations return typed selection errors listing evaluated
+  configuration sources.
+- Kivy screens trigger the workflow and render typed summaries only.
+
+---
+
+## AD-007c: Reuse PO processing for optional source-audit translation
+
+**Decision**
+Persisted source-audit entries may be translated automatically only when the
+effective project or run opts in. Source-catalog generation delegates that work
+to the existing shared PO-processing service instead of implementing a second
+provider or cache loop.
+
+**Why**
+Translation cache reuse, token filtering, item-level provider failures,
+framework-aware MO compilation, and execution flags already belong to the
+shared PO workflow. Reusing it keeps framework scanners and catalog generation
+focused on their own responsibilities.
+
+**Implications**
+
+- Global defaults, project flags, and optional execution overrides resolve
+  before source generation delegates to PO processing.
+- `dry-run` and `stats-only` execute no PO writes, provider calls, cache writes,
+  `makemessages`, or MO compilation.
+- Partial provider failures remain typed per-item failures and do not discard
+  successfully generated entries.
+- Django, WordPress, and Flask share translation behavior after their
+  framework-specific catalog preparation.
+
+---
+
+## AD-007d: Treat source scanning as an opt-in Translation preflight
+
+**Decision**
+Source scanning and reviewed source-catalog generation are exposed inside the
+Translation workspace instead of as a separate Audit screen. The
+`scan_source_strings` and `generate_source_entries` follow the existing
+translation inheritance levels: general TOML default, persisted project
+preference, and pre-run Translate popup override.
+
+**Why**
+Finding missing source strings is part of preparing catalogs for translation.
+Keeping the operator workflow together avoids an independent UI path while
+preserving scanner and generation service boundaries.
+
+**Implications**
+
+- Translation runs read-only source scanning only when its effective toggle is
+  enabled, and persists findings only when generation is also enabled.
+- The preflight disables translation-provider and MO-compilation effects, then
+  leaves those effects to the regular PO pipeline exactly once.
+- Source scanning and generation run through the existing background
+  Translation entrypoint; Kivy does not expose synchronous scanner callbacks.
+- Framework scanners publish per-file snapshots through that
+  background callback so long preflights remain observable in the Translation
+  progress surface.
+- Shared JavaScript scanning avoids whole-line regex parsing for source
+  literals and yields cooperatively while scanning long assets so the existing
+  background Translate workflow does not starve the UI event loop.
 
 ---
 
@@ -556,3 +664,6 @@ contract overrides.
   event members (`bind` and `setter`) declared explicitly and global design
   ceilings recorded in `pyproject.toml`; duplication remains enabled so common
   ownership must be extracted rather than waived.
+- DeepSource security and complexity findings are treated as design feedback:
+  Python calls must avoid `shell=` keywords, and high-risk cyclomatic
+  complexity must be reduced through cohesive helpers rather than suppressed.

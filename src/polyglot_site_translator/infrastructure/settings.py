@@ -16,6 +16,12 @@ from polyglot_site_translator.domain.site_registry.errors import (
 from polyglot_site_translator.domain.site_registry.locales import (
     normalize_default_locale,
 )
+from polyglot_site_translator.domain.source_audit.catalog_destinations import (
+    FrameworkPOCatalogDestinationPolicy,
+    POCatalogDestinationPolicy,
+    POCatalogDestinationSettings,
+    build_catalog_destination_policy_from_mapping,
+)
 from polyglot_site_translator.domain.sync.scope import (
     AdapterSyncScopeSettings,
     ConfiguredSyncRule,
@@ -331,6 +337,16 @@ class TomlSettingsService:
                     default_settings.default_report_inconsistencies,
                 )
             ),
+            default_scan_source_strings=_read_translation_default_scan_source_strings(
+                raw_document,
+                default_settings.default_scan_source_strings,
+            ),
+            default_generate_source_entries=(
+                _read_translation_default_generate_source_entries(
+                    raw_document,
+                    default_settings.default_generate_source_entries,
+                )
+            ),
             database_directory=_read_string(
                 raw_settings,
                 "database_directory",
@@ -349,6 +365,9 @@ class TomlSettingsService:
             sync_scope_settings=_read_sync_scope_settings(
                 raw_document,
                 default_settings.sync_scope_settings,
+            ),
+            source_catalog_destination_settings=(
+                _read_source_catalog_destination_settings(raw_document)
             ),
         )
         return _validate_app_settings(app_settings)
@@ -534,7 +553,7 @@ def _validate_app_settings(app_settings: AppSettingsViewModel) -> AppSettingsVie
             validate_database_directory(app_settings.database_directory)
         )
         database_filename = normalize_database_filename(app_settings.database_filename)
-    except ValueError as error:
+    except (TypeError, ValueError) as error:
         raise ControlledServiceError(str(error)) from error
     return replace(
         app_settings,
@@ -594,9 +613,164 @@ def _serialize_settings_document(app_settings: AppSettingsViewModel) -> str:
         f"default_stats_only = {_format_toml_bool(app_settings.default_stats_only)}\n"
         "default_report_inconsistencies = "
         f"{_format_toml_bool(app_settings.default_report_inconsistencies)}\n"
+        "default_scan_source_strings = "
+        f"{_format_toml_bool(app_settings.default_scan_source_strings)}\n"
+        "default_generate_source_entries = "
+        f"{_format_toml_bool(app_settings.default_generate_source_entries)}\n"
     )
     document += _serialize_sync_scope_settings(app_settings.sync_scope_settings)
+    document += _serialize_source_catalog_destination_settings(
+        app_settings.source_catalog_destination_settings
+    )
     return document
+
+
+def _read_source_catalog_destination_settings(
+    raw_document: dict[str, Any],
+) -> POCatalogDestinationSettings:
+    """Read explicit global and framework PO catalog creation defaults.
+
+    Args:
+        raw_document:
+            Parsed TOML settings document.
+
+    Returns:
+        POCatalogDestinationSettings:
+            Typed defaults with explicit precedence data.
+
+    Raises:
+        ControlledServiceError:
+            Raised when the configured section has an invalid shape.
+    """
+    raw_settings = raw_document.get("source_catalog_generation")
+    if raw_settings is None:
+        return POCatalogDestinationSettings()
+    if not isinstance(raw_settings, dict):
+        msg = "The [source_catalog_generation] settings section must be a TOML table."
+        raise ControlledServiceError(msg)
+    raw_global = raw_settings.get("global_default")
+    raw_framework = raw_settings.get("framework_defaults", [])
+    if raw_global is not None and not isinstance(raw_global, dict):
+        msg = "The source catalog global_default setting must be a TOML table."
+        raise ControlledServiceError(msg)
+    if not isinstance(raw_framework, list):
+        msg = "The source catalog framework_defaults setting must be a TOML array."
+        raise ControlledServiceError(msg)
+    return POCatalogDestinationSettings(
+        global_default=(
+            None if raw_global is None else _read_catalog_destination_policy(raw_global)
+        ),
+        framework_defaults=tuple(
+            _read_framework_catalog_destination_policy(item) for item in raw_framework
+        ),
+    )
+
+
+def _read_framework_catalog_destination_policy(
+    raw_policy: object,
+) -> FrameworkPOCatalogDestinationPolicy:
+    """Read one framework-specific PO catalog destination default.
+
+    Args:
+        raw_policy:
+            Parsed TOML table candidate.
+
+    Returns:
+        FrameworkPOCatalogDestinationPolicy:
+            Typed framework default.
+
+    Raises:
+        ControlledServiceError:
+            Raised when the configured table is malformed.
+    """
+    if not isinstance(raw_policy, dict):
+        msg = "Each source catalog framework default must be a TOML table."
+        raise ControlledServiceError(msg)
+    framework_type = raw_policy.get("framework_type")
+    if not isinstance(framework_type, str) or framework_type.strip() == "":
+        msg = "Each source catalog framework default requires framework_type."
+        raise ControlledServiceError(msg)
+    return FrameworkPOCatalogDestinationPolicy(
+        framework_type=framework_type,
+        policy=_read_catalog_destination_policy(raw_policy),
+    )
+
+
+def _read_catalog_destination_policy(
+    raw_policy: dict[str, Any],
+) -> POCatalogDestinationPolicy:
+    """Read one explicit PO catalog destination policy.
+
+    Args:
+        raw_policy:
+            Parsed TOML policy table.
+
+    Returns:
+        POCatalogDestinationPolicy:
+            Typed explicit creation policy.
+
+    Raises:
+        ControlledServiceError:
+            Raised when a required policy value has an invalid type.
+    """
+    try:
+        return build_catalog_destination_policy_from_mapping(
+            raw_policy,
+            default_domain="",
+            default_allow_create=False,
+        )
+    except (TypeError, ValueError) as error:
+        raise ControlledServiceError(str(error)) from error
+
+
+def _serialize_source_catalog_destination_settings(
+    settings: POCatalogDestinationSettings,
+) -> str:
+    """Serialize explicit source-catalog destination defaults as TOML.
+
+    Args:
+        settings:
+            Global and framework-specific defaults.
+
+    Returns:
+        str:
+            TOML tables appended to the settings document.
+    """
+    sections: list[str] = []
+    if settings.global_default is not None:
+        sections.append(
+            "\n[source_catalog_generation.global_default]\n"
+            + _serialize_catalog_destination_policy(settings.global_default)
+        )
+    for item in settings.framework_defaults:
+        sections.append(
+            "\n[[source_catalog_generation.framework_defaults]]\n"
+            f"framework_type = {_format_toml_string(item.framework_type)}\n"
+            + _serialize_catalog_destination_policy(item.policy)
+        )
+    return "".join(sections)
+
+
+def _serialize_catalog_destination_policy(
+    policy: POCatalogDestinationPolicy,
+) -> str:
+    """Serialize one explicit PO catalog destination policy as TOML fields.
+
+    Args:
+        policy:
+            Typed policy to persist.
+
+    Returns:
+        str:
+            TOML fields without a table header.
+    """
+    return (
+        f"layout = {_format_toml_string(policy.layout)}\n"
+        "relative_path_template = "
+        f"{_format_toml_string(policy.relative_path_template)}\n"
+        f"domain = {_format_toml_string(policy.domain)}\n"
+        f"allow_create = {_format_toml_bool(policy.allow_create)}\n"
+    )
 
 
 def _format_toml_string(value: str) -> str:
@@ -932,6 +1106,78 @@ def _read_translation_default_report_inconsistencies(
     if isinstance(raw_value, bool):
         return raw_value
     msg = "The translation setting 'default_report_inconsistencies' must be a boolean."
+    raise ControlledServiceError(msg)
+
+
+def _read_translation_default_scan_source_strings(
+    raw_document: dict[str, Any],
+    default_scan_source_strings: bool,
+) -> bool:
+    """Read whether translation scans sources before processing PO catalogs.
+
+    Args:
+        raw_document:
+            Parsed TOML settings document.
+        default_scan_source_strings:
+            Fallback used when the translation setting is absent.
+
+    Returns:
+        bool:
+            Persisted source-scan default for new projects.
+
+    Raises:
+        ControlledServiceError:
+            Raised when the configured value is not boolean.
+    """
+    raw_translation = raw_document.get("translation")
+    if raw_translation is None:
+        return default_scan_source_strings
+    if not isinstance(raw_translation, dict):
+        msg = "The [translation] settings section must be a TOML table."
+        raise ControlledServiceError(msg)
+    raw_value = raw_translation.get(
+        "default_scan_source_strings",
+        default_scan_source_strings,
+    )
+    if isinstance(raw_value, bool):
+        return raw_value
+    msg = "The translation setting 'default_scan_source_strings' must be a boolean."
+    raise ControlledServiceError(msg)
+
+
+def _read_translation_default_generate_source_entries(
+    raw_document: dict[str, Any],
+    default_generate_source_entries: bool,
+) -> bool:
+    """Read whether translation persists source findings into PO catalogs.
+
+    Args:
+        raw_document:
+            Parsed TOML settings document.
+        default_generate_source_entries:
+            Fallback used when the translation setting is absent.
+
+    Returns:
+        bool:
+            Persisted source-generation default for new projects.
+
+    Raises:
+        ControlledServiceError:
+            Raised when the configured value is not boolean.
+    """
+    raw_translation = raw_document.get("translation")
+    if raw_translation is None:
+        return default_generate_source_entries
+    if not isinstance(raw_translation, dict):
+        msg = "The [translation] settings section must be a TOML table."
+        raise ControlledServiceError(msg)
+    raw_value = raw_translation.get(
+        "default_generate_source_entries",
+        default_generate_source_entries,
+    )
+    if isinstance(raw_value, bool):
+        return raw_value
+    msg = "The translation setting 'default_generate_source_entries' must be a boolean."
     raise ControlledServiceError(msg)
 
 

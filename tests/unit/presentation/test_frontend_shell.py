@@ -26,6 +26,7 @@ from polyglot_site_translator.presentation.view_models import (
     SiteEditorViewModel,
     SyncProgressStateViewModel,
     SyncStatusViewModel,
+    TranslationOptionsViewModel,
     TranslationWorkflowRequestViewModel,
     build_default_app_settings,
 )
@@ -39,8 +40,39 @@ from tests.support.frontend_doubles import (
 )
 
 
+class _SourceCatalogGenerationWorkflowMixin:
+    """Provide source-catalog generation for focused shell workflow doubles.
+
+    Attributes:
+        None:
+            This test mixin delegates generation to the seeded workflow double.
+    """
+
+    @staticmethod
+    def generate_source_audit_entries(
+        project_id: str,
+        request: TranslationWorkflowRequestViewModel | None = None,
+    ) -> AuditSummaryViewModel:
+        """Return seeded source-catalog generation output.
+
+        Args:
+            project_id:
+                Selected project identifier delegated to seeded services.
+            request:
+                Optional per-run override delegated to seeded services.
+
+        Returns:
+            AuditSummaryViewModel:
+                Seeded source-catalog generation summary.
+        """
+        return build_seeded_services().workflows.generate_source_audit_entries(
+            project_id,
+            request=request,
+        )
+
+
 @dataclass
-class _BlockingWorkflowService:
+class _BlockingWorkflowService(_SourceCatalogGenerationWorkflowMixin):
     """Test helper for BlockingWorkflowService.
 
     Attributes:
@@ -181,7 +213,7 @@ class _BlockingWorkflowService:
 
 
 @dataclass
-class _FailingBackgroundWorkflowService:
+class _FailingBackgroundWorkflowService(_SourceCatalogGenerationWorkflowMixin):
     """Test helper for FailingBackgroundWorkflowService.
 
     Attributes:
@@ -308,7 +340,7 @@ class _FailingBackgroundWorkflowService:
 
 
 @dataclass
-class _BlockingPOProcessingWorkflowService:
+class _BlockingPOProcessingWorkflowService(_SourceCatalogGenerationWorkflowMixin):
     """Test helper for BlockingPOProcessingWorkflowService.
 
     Attributes:
@@ -481,7 +513,7 @@ class _BlockingPOProcessingWorkflowService:
 
 
 @dataclass
-class _FailingPOProcessingWorkflowService:
+class _FailingPOProcessingWorkflowService(_SourceCatalogGenerationWorkflowMixin):
     """Test helper for FailingPOProcessingWorkflowService.
 
     Attributes:
@@ -598,7 +630,7 @@ class _FailingPOProcessingWorkflowService:
 
 
 @dataclass
-class _TrustHostKeyWorkflowService:
+class _TrustHostKeyWorkflowService(_SourceCatalogGenerationWorkflowMixin):
     """Test helper for TrustHostKeyWorkflowService.
 
     Attributes:
@@ -767,7 +799,6 @@ def test_dashboard_sections_are_available_on_startup() -> None:
     assert [section.key for section in shell.dashboard_state.sections] == [
         "projects",
         "sync",
-        "audit",
         "po-processing",
         "settings",
     ]
@@ -805,8 +836,47 @@ def test_selecting_project_loads_detail_and_actions() -> None:
     assert shell.project_detail_state.project.id == "wp-site"
     assert [action.key for action in shell.project_detail_state.actions] == [
         "sync",
-        "audit",
         "po-processing",
+    ]
+
+
+def test_delete_project_removes_project_and_clears_selected_state() -> None:
+    """Verify deleting a project refreshes list and clears selected state.
+
+    Returns:
+        None:
+            Assertions validate the shell-level delete workflow.
+    """
+    shell = create_frontend_shell(build_seeded_services())
+
+    shell.open_projects()
+    shell.select_project("wp-site")
+    shell.delete_project("wp-site")
+
+    assert shell.router.current.name is RouteName.PROJECTS
+    assert shell.project_detail_state is None
+    assert [project.id for project in shell.projects_state.projects] == ["dj-admin"]
+    assert shell.projects_state.empty_message is None
+    assert shell.latest_error is None
+
+
+def test_delete_project_surfaces_controlled_errors() -> None:
+    """Verify project deletion errors remain visible and controlled.
+
+    Returns:
+        None:
+            Assertions validate the shell error path.
+    """
+    shell = create_frontend_shell(build_seeded_services())
+
+    shell.open_projects()
+    shell.delete_project("missing-site")
+
+    assert shell.router.current.name is RouteName.PROJECTS
+    assert shell.latest_error == "Unknown project id: missing-site"
+    assert [project.id for project in shell.projects_state.projects] == [
+        "wp-site",
+        "dj-admin",
     ]
 
 
@@ -1297,6 +1367,29 @@ def test_audit_and_po_actions_update_independent_panels() -> None:
     assert shell.po_processing_state.processed_families == 4
     assert shell.po_processing_state.progress_current == 0
     assert shell.po_processing_state.progress_total == 0
+
+
+def test_source_generation_action_forwards_per_run_translation_request() -> None:
+    """Verify source generation forwards optional translation execution flags.
+
+    Returns:
+        None:
+            Assertions validate shell-to-workflow request propagation.
+    """
+    shell = create_frontend_shell(build_seeded_services())
+    request = TranslationWorkflowRequestViewModel(
+        locales="es",
+        options=TranslationOptionsViewModel(use_external_translator=False),
+    )
+
+    shell.open_projects()
+    shell.select_project("wp-site")
+    shell.start_audit(generate_entries=True, request=request)
+
+    assert shell.audit_state is not None
+    assert shell.audit_state.findings_summary == (
+        "Generated entries for wp-site: 0 with overrides"
+    )
 
 
 def test_po_processing_can_run_in_background_with_selected_locales() -> None:

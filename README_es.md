@@ -23,15 +23,19 @@ El repositorio está en una etapa temprana y hoy incluye principalmente:
 
 - una base de frontend Kivy bajo `src/polyglot_site_translator/`
 - navegación inicial con `ScreenManager`
-- pantallas base para dashboard, proyectos, detalle, editor de proyectos, sync, audit y PO processing
+- pantallas base para dashboard, proyectos, detalle, editor de proyectos, sync
+  y PO processing; las acciones y resúmenes de source scan viven dentro de
+  Translation
 - mini design system Kivy con tokens centralizados de spacing, typography,
   radius, tamaños de componentes y superficies/acciones reutilizables
 - localización de la UI con gettext, inglés por defecto y selector dinámico
   basado en catálogos `.po`/`.mo` empaquetados
 - contratos de servicios para la UI
 - persistencia real en TOML para settings generales de la app
-- persistencia real en TOML para `Translation Settings`, incluyendo `default_project_locale`, `default_compile_mo`, `default_use_external_translator`, `default_use_translation_cache`, `translation_cache_path`, `default_only_fuzzy`, `default_dry_run`, `default_stats_only` y `default_report_inconsistencies` usados por nuevos proyectos
+- persistencia real en TOML para `Translation Settings`, incluyendo `default_project_locale`, `default_compile_mo`, `default_use_external_translator`, `default_use_translation_cache`, `translation_cache_path`, `default_only_fuzzy`, `default_dry_run`, `default_stats_only`, `default_report_inconsistencies`, `default_scan_source_strings` y `default_generate_source_entries` usados por nuevos proyectos
 - persistencia real en SQLite para `site_registry`
+- eliminación confirmada de proyectos desde la lista de Projects, quitando solo
+  el registro local y sin borrar archivos del proyecto en disco
 - persistencia real en SQLite para reglas compartidas de sync (`global`/`framework` + `use_gitignore_rules`)
 - configuración general de la app para definir `database_directory` y `database_filename`
 - cifrado local reversible para persistir passwords remotos encriptados en SQLite
@@ -64,9 +68,31 @@ El repositorio está en una etapa temprana y hoy incluye principalmente:
 - compilación `.mo` aware del framework: los proyectos Django intentan
   `manage.py compilemessages` primero y caen al compilador compartido con
   `polib` si ese comando falla
+- primera etapa productiva de source audit en modo dry-run, con scanners para
+  Django, Flask, WordPress y JavaScript que detectan textos visibles
+  hardcodeados y llamadas gettext faltantes en catálogos `.po` descubiertos sin
+  modificar archivos `.po`; el scan de literales PHP y JavaScript preserva
+  escapes con barra invertida propios del lenguaje en vez de interpretarlos
+  como escapes de Python
+- preflight opt-in de generación desde source audit dentro de `Translate` que
+  agrega entradas gettext faltantes sin sobrescribir traducciones; para Django
+  intenta primero `manage.py makemessages` acotado y en dry-run omite
+  escrituras, extracción y compilación `.mo`
+- resolución explícita del catálogo PO destino antes de escribir desde source
+  audit: primero catálogos compatibles existentes, luego override de proyecto,
+  default por framework y default global; sólo se crean catálogos faltantes si
+  la política elegida autoriza explícitamente la creación
+- traducción automática opt-in después de generar entradas desde source audit
+  mediante el workflow PO existente, con reutilización de caché persistente,
+  fallos por item y aislamiento de efectos en `dry-run` / `stats-only`
 - proveedor externo de traducción PO reutilizando el mismo loop async por hilo para evitar reiniciar el transporte HTTP en cada entrada
-- acción `Translate` con popup para elegir locales y overridear en esa corrida `Compile MO Files`, `Use External Translator`, `Use Translation Cache`, `Only Fuzzy Entries`, `Dry-run`, `Stats Only` y `Report Inconsistencies`, precargado con la configuración persistida del proyecto y ejecución en background para no bloquear la UI
+- acción `Translate` con popup para elegir locales y overridear en esa corrida `Scan Source Strings`, `Generate Missing PO Entries`, `Compile MO Files`, `Use External Translator`, `Use Translation Cache`, `Only Fuzzy Entries`, `Dry-run`, `Stats Only` y `Report Inconsistencies`, precargado con la configuración persistida del proyecto y ejecución en background para no bloquear la UI
 - barra de progreso en la pantalla de traducción basada en entradas gettext completadas para saber cuántas líneas faltantes ya se resolvieron
+- progreso visible por archivo durante el preflight de source scan, con el path
+  actual antes de que comience el procesamiento PO regular
+- source scanning en background con progreso por archivo y parsing JavaScript
+  cooperativo para que los assets largos sigan siendo observables sin omitir
+  fuentes aceptadas
 - la pantalla de traducción muestra además el archivo `.po` actual y el `msgid` actual para hacer trazable el avance durante ejecuciones largas
 - sincronización PO con identidad gettext (`msgctxt`, `msgid`, `msgid_plural`) y soporte de plurales
 - resumen visible de PO processing con métricas alineadas con `ProcessStats`: archivos/familias encontradas y procesadas, entradas totales/faltantes/fuzzy, completadas por sincronización inicial, reutilizadas desde otra variante, traducidas desde caché o proveedor, omitidas por modo sync-only, `.po` escritos, `.mo` compilados, fallos por entrada y fallos de compilación cuando aplica
@@ -81,7 +107,8 @@ El repositorio está en una etapa temprana y hoy incluye principalmente:
 - escritura real de cambios en archivos `.po` del workspace con resultado tipado para UI
 - integración real del flujo principal de proyectos con `site_registry` persistido
 - validación de `default_locale` en el editor como locale simple o lista separada por comas, con persistencia normalizada sin espacios superfluos
-- audit preview del runtime real enriquecido por el resultado de framework detection
+- source audit dry-run del runtime real enriquecido por framework detection y
+  scanners por adapter
 - dobles y stubs de test aislados bajo `tests/support/` para escenarios controlados
 - escenarios BDD y tests de presentación/orquestación
 - selector de archivos/carpetas locales (Kivy Garden `FileBrowser`) junto a campos de ruta en el editor de proyecto y en ajustes del registro SQLite; en rutas de proyecto/carpeta el listado se limita a directorios
@@ -91,7 +118,6 @@ El repositorio está en una etapa temprana y hoy incluye principalmente:
 Todavía no están implementados en forma real:
 
 - presets o perfiles más avanzados de sync selectivo por entorno/dirección
-- scanner de auditoría
 - reporting final
 
 ## Objetivos del proyecto
@@ -131,7 +157,9 @@ La base actual implementa una base funcional de presentación, settings y `site_
 - `services/framework_detection.py`: orquestación de detección desde el registry de adapters
 - `services/framework_sync_scope.py`: resolución explícita de filtros y exclusiones de sync por framework/adapter
 - `domain/po_processing/`: modelos tipados, contratos y errores explícitos para procesamiento compartido de catálogos PO
+- `domain/source_audit/`: candidatos, findings, summaries y errores tipados de auditoría de código fuente
 - `services/po_processing.py`: descubrimiento, agrupación por familia y sincronización de traducciones faltantes entre variantes
+- `services/source_audit.py`: orquestación dry-run de scanners y comparación read-only contra catálogos PO
 - `adapters/base.py`: contrato base discoverable para nuevos adapters
 - `infrastructure/settings.py`: persistencia TOML de settings generales por usuario
 - `infrastructure/sync_gitignore.py`: traducción explícita de patrones soportados de `.gitignore` a exclusiones de sync
@@ -144,6 +172,8 @@ La base actual implementa una base funcional de presentación, settings y `site_
 - `infrastructure/site_secrets.py`: cifrado local de secretos persistidos del site registry
 - `adapters/framework_registry.py`: registry/resolver real de adapters con descubrimiento dinámico por paquete
 - `adapters/wordpress.py`, `adapters/django.py`, `adapters/flask.py`: detección framework-specific y evidencia estructurada
+- `adapters/*_source_audit.py`: scanners framework-specific para Django,
+  Flask, WordPress y strings JavaScript compartidos
 - `presentation/contracts.py`: contratos de servicios que consume la UI
 - `presentation/view_models.py`: modelos tipados para pantallas y paneles
 - `presentation/ui_localization.py`: descubrimiento de catálogos gettext de
@@ -176,15 +206,19 @@ La UI no debe hablar directamente con:
 La base actual del frontend incluye:
 
 - Home / Dashboard como punto de entrada
-- Projects / Sites List para listar proyectos persistidos en SQLite
+- Projects / Sites List para listar proyectos persistidos en SQLite, con acción
+  de eliminación confirmada que quita registros sin borrar archivos del
+  workspace
 - Project / Site Detail con lectura real del registry persistido y metadata de detección de framework
 - Project Editor con secciones (`General Settings`, `Translation Settings`, `Remote Connection Settings`, `Sync Settings`); la pestaña `General Settings` quedó acotada a metadatos generales (`name`, `framework`, `local_path`, `is_active`), mientras que locale, preferencias `Compile MO Files`, `Use External Translator`, `Use Translation Cache`, `Only Fuzzy Entries`, `Dry-run`, `Stats Only` y `Report Inconsistencies`, conexión remota y sync se editan solo en sus pestañas específicas. El editor mantiene el draft al cambiar de sección, usa combo dinámico de framework, combo dinámico de tipo de conexión remota, switch persistido para elegir `Use Adapter Sync Filters`, catálogo visible del scope resuelto y editor de reglas adicionales por proyecto; la contraseña remota incluye un control tipo “ojo” para mostrar u ocultar el texto mientras se edita
 - acción "Test Connection" en el editor, resuelta por servicios y con resultado estructurado en pantalla; si el error es `unknown_ssh_host_key`, se ofrece el mismo popup de confianza de host key que en sync y se puede reintentar el test con TOFU en `known_hosts`
-- Audit Screen con preview basado en la detección real del proyecto en vez de un conteo fijo del runtime
+- source scan y generación PO opcional dentro del workflow background de
+  `Translate`, basados en detección real de framework, scanners por adapter y
+  comparación read-only contra `.po`
 - Sync Screen con wiring real de `remote -> local` y `local -> remote`, con resumen estructurado del resultado
 - ventana de progreso de sync abierta desde Project Detail para no bloquear el hilo principal de Kivy en ambos sentidos
-- Translation Screen con resumen real de archivos/familias encontradas y procesadas, entradas totales/faltantes/fuzzy, entradas completadas por sincronización inicial, entradas reutilizadas desde otra variante, entradas sincronizadas/traducidas, entradas resueltas desde caché, entradas resueltas vía proveedor, entradas omitidas por modo sync-only, archivos `.po` escritos, diferencias entre variantes e items de detalle cuando aplica, y `.mo` compilados; en proyectos Django la compilación intenta `manage.py compilemessages` antes del fallback compartido; la acción `Translate` abre un popup previo que permite overridear locales, `Compile MO Files`, `Use External Translator`, `Use Translation Cache`, `Only Fuzzy Entries`, `Dry-run`, `Stats Only` y `Report Inconsistencies` para esa corrida
-- Settings generales con persistencia TOML, una sección `Translation Settings` para configurar `default_project_locale`, `default_compile_mo`, `default_use_external_translator`, `default_use_translation_cache`, `translation_cache_path`, `default_only_fuzzy`, `default_dry_run`, `default_stats_only` y `default_report_inconsistencies`; esos defaults se heredan al crear un proyecto nuevo y luego pueden overridearse por proyecto y por corrida desde el popup de `Translate`
+- Translation Screen con resumen real de archivos/familias encontradas y procesadas, entradas totales/faltantes/fuzzy, entradas completadas por sincronización inicial, entradas reutilizadas desde otra variante, entradas sincronizadas/traducidas, entradas resueltas desde caché, entradas resueltas vía proveedor, entradas omitidas por modo sync-only, archivos `.po` escritos, diferencias entre variantes e items de detalle cuando aplica, y `.mo` compilados; en proyectos Django la compilación intenta `manage.py compilemessages` antes del fallback compartido; la acción `Translate` abre un popup previo que permite overridear locales, `Scan Source Strings`, `Generate Missing PO Entries`, `Compile MO Files`, `Use External Translator`, `Use Translation Cache`, `Only Fuzzy Entries`, `Dry-run`, `Stats Only` y `Report Inconsistencies` para esa corrida
+- Settings generales con persistencia TOML, una sección `Translation Settings` para configurar `default_project_locale`, `default_compile_mo`, `default_use_external_translator`, `default_use_translation_cache`, `translation_cache_path`, `default_only_fuzzy`, `default_dry_run`, `default_stats_only`, `default_report_inconsistencies`, `default_scan_source_strings` y `default_generate_source_entries`; esos defaults se heredan al crear un proyecto nuevo y luego pueden overridearse por proyecto y por corrida desde el popup de `Translate`
 - El selector `UI Language` se alimenta de los catálogos gettext empaquetados
   y cambia el idioma de la interfaz sin hardcodear la lista de idiomas en
   pantallas Kivy
@@ -193,7 +227,7 @@ La base actual del frontend incluye:
   de renderizarse; los logs operativos y rutas se mantienen como salida
   diagnóstica cruda.
 
-La navegación mantiene el contexto del proyecto seleccionado. Los flujos principales de create/list/detail/update, sync bidireccional y PO processing usan servicios reales; el audit expone hoy un preview basado en framework detection detrás de los mismos contratos de UI, mientras el scanner de auditoría de código fuente sigue pendiente.
+La navegación mantiene el contexto del proyecto seleccionado. Los flujos principales de create/list/detail/update, sync bidireccional y traducción usan servicios reales; Translation puede ejecutar el source scan como preflight opt-in, con defaults globales, preferencia persistida por proyecto y override por corrida.
 Cuando la preferencia `Use Adapter Sync Filters` está activa en la configuración remota persistida del proyecto, ambos sentidos de sync usan el scope resuelto por `FrameworkSyncScopeService`; cuando está desactivada, el servicio ejecuta full sync. Ese scope ahora compone reglas globales persistidas en settings, reglas persistidas por framework, reglas base del adapter, overrides persistidos por proyecto y exclusiones derivadas de `.gitignore` cuando la opción está habilitada. El Project Editor sigue mostrando el catálogo resuelto por proyecto y permite activar/desactivar reglas individuales y agregar includes/excludes adicionales persistidos por proyecto. La pantalla general de Settings ahora expone el ABM de reglas globales y por framework más el toggle `Use .gitignore Exclusions`. Si el proyecto pide sync filtrado pero no existe un scope utilizable, el sync falla de forma explícita en vez de caer en un fallback silencioso.
 Si la resolución del scope falla por un adapter roto, por lectura de `.gitignore` o por persistencia/configuración compartida, el editor y el workflow de sync muestran un error controlado con mensaje explícito sin romper el runtime.
 La detección de framework también envuelve fallos operacionales del registry/discovery en errores tipados, y la lectura de secretos remotos corruptos en SQLite falla con un error de persistencia explícito en vez de propagar errores crudos de base64/UTF-8.
@@ -317,6 +351,20 @@ pip install -r requirements/django.txt
 Si Django no está instalado o `compilemessages` falla, el workflow registra el
 motivo capturado del subprocess y cae al compilador compartido basado en
 `polib`.
+La generación de catálogos desde source audit también intenta
+`manage.py makemessages -l <locale> --domain django` desde la raíz del proyecto
+antes de la inserción PO compartida. Su fallo se reporta sin descartar el
+resultado de esa inserción.
+WordPress y Flask nunca inventan ubicaciones para catálogos faltantes. Los
+defaults globales y por framework opcionales se configuran en `settings.toml`
+bajo `[source_catalog_generation.global_default]` y
+`[[source_catalog_generation.framework_defaults]]`; el override persistido del
+proyecto tiene prioridad. Cada política declara `layout`,
+`relative_path_template`, `domain` opcional y `allow_create`.
+Cuando la traducción externa está habilitada para el proyecto o la ejecución
+efectiva, las entradas persistidas desde source audit continúan por el pipeline
+PO existente. La caché, los fallos del proveedor y la compilación MO opcional
+siguen las mismas reglas que el workflow regular de traducción.
 
 En Windows:
 
@@ -410,6 +458,10 @@ runtime para analizar widgets sin ocultar otros diagnosticos.
 Los limites de diseno globales del repositorio estan declarados en
 `pyproject.toml`; el codigo duplicado continua siendo un fallo de Pylint que
 debe resolverse mediante responsabilidad compartida.
+Los hallazgos de seguridad y complejidad al estilo DeepSource tambien se
+tratan como fallos de calidad: los keywords de llamadas Python no deben
+llamarse `shell`, y la complejidad ciclomatica de alto riesgo debe reducirse
+extrayendo helpers.
 
 El repositorio sigue un flujo obligatorio BDD + TDD:
 
@@ -469,13 +521,14 @@ Reglas clave:
 - la detección actual cubre WordPress, Django y Flask con heurísticas explícitas y testeables, no layouts arbitrarios
 - para agregar un framework nuevo, hoy alcanza con sumar un módulo/adaptador discoverable sin tocar el wiring del runtime
 - la UI consume resultados de detección ya resueltos; no expone todavía un flujo dedicado de inspección manual de evidencia
-- el scanner de auditoría de código fuente y el reporting final siguen pendientes
+- el reporting final sigue pendiente; source audit hoy entrega resumen tipado
+  en la UI, no exportes Markdown/JSON/CSV
 
 ## Próximos pasos naturales
 
 La base actual está preparada para integrar en iteraciones futuras:
 
-- scanner de auditoría de código fuente y plantillas
+- ampliación de scanners de auditoría de código fuente y plantillas
 - reporting en formatos como Markdown, JSON o CSV
 - perfiles avanzados de sync selectivo por entorno o dirección
 

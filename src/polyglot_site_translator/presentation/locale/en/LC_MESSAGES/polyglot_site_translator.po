@@ -778,3 +778,19 @@ msgstr "completed_with_errors"
 
 msgid "Running translation workflow for locales: "
 msgstr "Running translation workflow for locales: "
+
+msgid "Scan Source Strings"
+msgstr "Scan Source Strings"
+
+msgid "Delete"
+msgstr "Delete"
+
+msgid "Delete Project?"
+msgstr "Delete Project?"
+
+msgid ""
+"This removes {project_name} from the local project registry. Project files on "
+"disk are not deleted."
+msgstr ""
+"This removes {project_name} from the local project registry. Project files on "
+"disk are not deleted."

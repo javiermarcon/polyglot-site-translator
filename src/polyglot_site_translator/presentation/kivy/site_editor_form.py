@@ -2,7 +2,9 @@
 
 from collections.abc import Callable, Iterable
 
+from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.spinner import Spinner
+from kivy.uix.switch import Switch
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
@@ -196,6 +198,38 @@ def build_editor_help_card(*, title: str, help_text: str) -> SurfaceBoxLayout:
     card = build_editor_control_card(title=title)
     card.add_widget(WrappedLabel(text=help_text, font_size=13, color_role="text_muted"))
     return card
+
+
+def build_editor_toggle_help_card(
+    *,
+    title: str,
+    help_text: str,
+    row_text: str,
+    active: bool,
+) -> tuple[SurfaceBoxLayout, Switch]:
+    """Build a themed editor help card containing one boolean switch.
+
+    Args:
+        title:
+            Card heading rendered above the toggle row.
+        help_text:
+            Muted copy explaining the persisted option.
+        row_text:
+            Visible label rendered next to the switch.
+        active:
+            Initial boolean value loaded into the switch.
+
+    Returns:
+        tuple[SurfaceBoxLayout, Switch]:
+            The themed card and switch retained by the owning screen.
+    """
+    card = build_editor_help_card(title=title, help_text=help_text)
+    row = BoxLayout(orientation="horizontal", spacing=12, size_hint_y=None, height=40)
+    row.add_widget(WrappedLabel(text=row_text))
+    toggle = Switch(active=active, size_hint=(None, None), size=(72, 36))
+    row.add_widget(toggle)
+    card.add_widget(row)
+    return card, toggle
 
 
 def build_editor_control_card(*, title: str) -> SurfaceBoxLayout:

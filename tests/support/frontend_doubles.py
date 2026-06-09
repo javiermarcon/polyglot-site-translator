@@ -69,11 +69,6 @@ def _default_actions() -> list[ProjectActionViewModel]:
             description="Preview a synchronization workflow through a test double.",
         ),
         ProjectActionViewModel(
-            key="audit",
-            label="Run Audit",
-            description="Return a deterministic audit summary from a test double.",
-        ),
-        ProjectActionViewModel(
             key="po-processing",
             label="Translate",
             description=(
@@ -120,6 +115,10 @@ def _build_project_detail_from_editor(
     dry_run_summary = "enabled" if editor.dry_run else "disabled"
     stats_only_summary = "enabled" if editor.stats_only else "disabled"
     inconsistency_summary = "enabled" if editor.report_inconsistencies else "disabled"
+    source_scan_summary = "enabled" if editor.scan_source_strings else "disabled"
+    source_generation_summary = (
+        "enabled" if editor.generate_source_entries else "disabled"
+    )
     return ProjectDetailViewModel(
         project=project,
         default_locale=editor.default_locale,
@@ -131,6 +130,8 @@ def _build_project_detail_from_editor(
             f"Dry-run: {dry_run_summary} | "
             f"Stats only: {stats_only_summary} | "
             f"Report inconsistencies: {inconsistency_summary} | "
+            f"Scan source strings: {source_scan_summary} | "
+            f"Generate source entries: {source_generation_summary} | "
             f"Remote connection: {editor.connection_type.title()}"
         ),
         metadata_summary=(
@@ -383,6 +384,30 @@ class StubProjectWorkflowService:
             status="completed",
             findings_count=0,
             findings_summary="No supported framework was detected for this project.",
+        )
+
+    @staticmethod
+    def generate_source_audit_entries(
+        project_id: str,
+        request: TranslationWorkflowRequestViewModel | None = None,
+    ) -> AuditSummaryViewModel:
+        """Return a deterministic PO generation summary for shell tests.
+
+        Args:
+            project_id:
+                Selected project identifier included in the summary.
+            request:
+                Optional per-run override accepted by the workflow contract.
+
+        Returns:
+            AuditSummaryViewModel:
+                Stable generation preview used by presentation-only tests.
+        """
+        override_summary = " with overrides" if request is not None else ""
+        return AuditSummaryViewModel(
+            status="completed",
+            findings_count=0,
+            findings_summary=f"Generated entries for {project_id}: 0{override_summary}",
         )
 
     def start_po_processing(
@@ -676,6 +701,31 @@ class InMemoryProjectRegistryManagementService:
                 updated_projects.append(project)
         self.catalog.projects = updated_projects
         return _build_project_detail_from_editor(updated_project, editor)
+
+    def delete_project(self, project_id: str) -> None:
+        """Remove one project from the in-memory catalog.
+
+        Args:
+            self:
+                In-memory registry management double.
+            project_id:
+                Persisted project identifier to remove.
+
+        Returns:
+            None:
+                The catalog no longer includes the matching project.
+
+        Raises:
+            ControlledServiceError:
+                Raised when the project id does not exist.
+        """
+        next_projects = [
+            project for project in self.catalog.projects if project.id != project_id
+        ]
+        if len(next_projects) == len(self.catalog.projects):
+            msg = f"Unknown project id: {project_id}"
+            raise ControlledServiceError(msg)
+        self.catalog.projects = next_projects
 
     @staticmethod
     def test_remote_connection(

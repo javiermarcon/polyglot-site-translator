@@ -14,6 +14,10 @@ from polyglot_site_translator.domain.remote_connections.models import (
     NO_REMOTE_CONNECTION_VALUE,
     RemoteConnectionTypeDescriptor,
 )
+from polyglot_site_translator.domain.source_audit.catalog_destinations import (
+    POCatalogDestinationPolicy,
+    POCatalogDestinationSettings,
+)
 from polyglot_site_translator.domain.sync.scope import (
     AdapterSyncScopeSettings,
     build_default_sync_scope_settings,
@@ -214,6 +218,10 @@ class AppSettingsViewModel:
             Documented attribute exposed by this type.
         default_report_inconsistencies:
             Documented attribute exposed by this type.
+        default_scan_source_strings:
+            Whether new projects scan sources before translation.
+        default_generate_source_entries:
+            Whether new projects persist source findings during translation.
         database_directory:
             Documented attribute exposed by this type.
         database_filename:
@@ -222,6 +230,8 @@ class AppSettingsViewModel:
             Documented attribute exposed by this type.
         sync_scope_settings:
             Documented attribute exposed by this type.
+        source_catalog_destination_settings:
+            Explicit global and framework PO catalog creation defaults.
     """
 
     theme_mode: str = "system"
@@ -240,11 +250,16 @@ class AppSettingsViewModel:
     default_dry_run: bool = False
     default_stats_only: bool = False
     default_report_inconsistencies: bool = False
+    default_scan_source_strings: bool = False
+    default_generate_source_entries: bool = False
     database_directory: str = ""
     database_filename: str = "site_registry.sqlite3"
     sync_progress_log_limit: int = 200
     sync_scope_settings: AdapterSyncScopeSettings = field(
         default_factory=build_default_sync_scope_settings
+    )
+    source_catalog_destination_settings: POCatalogDestinationSettings = field(
+        default_factory=POCatalogDestinationSettings
     )
 
 
@@ -267,6 +282,10 @@ class TranslationOptionsViewModel:
             Documented attribute exposed by this type.
         report_inconsistencies:
             Documented attribute exposed by this type.
+        scan_source_strings:
+            Whether translation discovers source strings before PO processing.
+        generate_source_entries:
+            Whether translation persists discovered source strings into PO.
     """
 
     compile_mo: bool = True
@@ -276,6 +295,8 @@ class TranslationOptionsViewModel:
     dry_run: bool = False
     stats_only: bool = False
     report_inconsistencies: bool = False
+    scan_source_strings: bool = False
+    generate_source_entries: bool = False
 
 
 class TranslationOptionValues(TypedDict):
@@ -296,6 +317,10 @@ class TranslationOptionValues(TypedDict):
             Whether only statistics should be collected.
         report_inconsistencies:
             Whether translated variant differences should be reported.
+        scan_source_strings:
+            Whether source discovery should run before PO processing.
+        generate_source_entries:
+            Whether discovered source strings should be persisted into PO.
     """
 
     compile_mo: bool
@@ -305,6 +330,8 @@ class TranslationOptionValues(TypedDict):
     dry_run: bool
     stats_only: bool
     report_inconsistencies: bool
+    scan_source_strings: bool
+    generate_source_entries: bool
 
 
 class NoRemoteEditorValues(TypedDict):
@@ -355,6 +382,8 @@ def translation_option_values(
         "dry_run": options.dry_run,
         "stats_only": options.stats_only,
         "report_inconsistencies": options.report_inconsistencies,
+        "scan_source_strings": options.scan_source_strings,
+        "generate_source_entries": options.generate_source_entries,
     }
 
 
@@ -461,6 +490,10 @@ class ProjectDetailViewModel:
             Documented attribute exposed by this type.
         report_inconsistencies:
             Documented attribute exposed by this type.
+        scan_source_strings:
+            Whether translation discovers source strings before PO processing.
+        generate_source_entries:
+            Whether translation persists discovered source strings into PO.
     """
 
     project: ProjectSummaryViewModel
@@ -475,6 +508,8 @@ class ProjectDetailViewModel:
     dry_run: bool = False
     stats_only: bool = False
     report_inconsistencies: bool = False
+    scan_source_strings: bool = False
+    generate_source_entries: bool = False
 
     @property
     def translation_options(self) -> TranslationOptionsViewModel:
@@ -496,6 +531,8 @@ class ProjectDetailViewModel:
             dry_run=self.dry_run,
             stats_only=self.stats_only,
             report_inconsistencies=self.report_inconsistencies,
+            scan_source_strings=self.scan_source_strings,
+            generate_source_entries=self.generate_source_entries,
         )
 
 
@@ -594,6 +631,10 @@ class ProjectDetailStateViewModel:
             Documented attribute exposed by this type.
         report_inconsistencies:
             Documented attribute exposed by this type.
+        scan_source_strings:
+            Whether translation discovers source strings before PO processing.
+        generate_source_entries:
+            Whether translation persists discovered source strings into PO.
     """
 
     project: ProjectSummaryViewModel
@@ -608,6 +649,8 @@ class ProjectDetailStateViewModel:
     dry_run: bool = False
     stats_only: bool = False
     report_inconsistencies: bool = False
+    scan_source_strings: bool = False
+    generate_source_entries: bool = False
 
     @property
     def translation_options(self) -> TranslationOptionsViewModel:
@@ -629,6 +672,8 @@ class ProjectDetailStateViewModel:
             dry_run=self.dry_run,
             stats_only=self.stats_only,
             report_inconsistencies=self.report_inconsistencies,
+            scan_source_strings=self.scan_source_strings,
+            generate_source_entries=self.generate_source_entries,
         )
 
 
@@ -675,12 +720,18 @@ class SiteEditorViewModel:
             Documented attribute exposed by this type.
         report_inconsistencies:
             Documented attribute exposed by this type.
+        scan_source_strings:
+            Whether translation discovers source strings before PO processing.
+        generate_source_entries:
+            Whether translation persists discovered source strings into PO.
         remote_verify_host:
             Documented attribute exposed by this type.
         use_adapter_sync_filters:
             Documented attribute exposed by this type.
         sync_rule_items:
             Documented attribute exposed by this type.
+        catalog_destination_override:
+            Optional explicit project PO catalog creation override.
     """
 
     site_id: str | None
@@ -702,9 +753,12 @@ class SiteEditorViewModel:
     dry_run: bool = False
     stats_only: bool = False
     report_inconsistencies: bool = False
+    scan_source_strings: bool = False
+    generate_source_entries: bool = False
     remote_verify_host: bool = True
     use_adapter_sync_filters: bool = False
     sync_rule_items: tuple[SyncRuleEditorItemViewModel, ...] = ()
+    catalog_destination_override: POCatalogDestinationPolicy | None = None
 
     @property
     def translation_options(self) -> TranslationOptionsViewModel:
@@ -726,6 +780,8 @@ class SiteEditorViewModel:
             dry_run=self.dry_run,
             stats_only=self.stats_only,
             report_inconsistencies=self.report_inconsistencies,
+            scan_source_strings=self.scan_source_strings,
+            generate_source_entries=self.generate_source_entries,
         )
 
 
@@ -986,6 +1042,8 @@ class POProcessingSummaryViewModel:
             Documented attribute exposed by this type.
         current_entry:
             Documented attribute exposed by this type.
+        progress_label:
+            Operator-facing label for the current progress units.
     """
 
     status: str
@@ -996,6 +1054,7 @@ class POProcessingSummaryViewModel:
     progress_is_indeterminate: bool = True
     current_file: str | None = None
     current_entry: str | None = None
+    progress_label: str = "Completed entries"
 
 
 def build_settings_sections() -> list[SettingsSectionViewModel]:
@@ -1090,12 +1149,6 @@ def build_navigation_menu_state(
                         is_enabled=operations_enabled,
                     ),
                     NavigationMenuItemViewModel(
-                        key="audit",
-                        title=tr("Audit"),
-                        description=tr("Project-scoped audit workflow summary."),
-                        is_enabled=operations_enabled,
-                    ),
-                    NavigationMenuItemViewModel(
                         key="po-processing",
                         title=tr("Translation"),
                         description=tr("Project-scoped translation workflow summary."),
@@ -1162,10 +1215,13 @@ def build_default_app_settings(
         default_dry_run=False,
         default_stats_only=False,
         default_report_inconsistencies=False,
+        default_scan_source_strings=False,
+        default_generate_source_entries=False,
         database_directory=database_directory,
         database_filename=database_filename,
         sync_progress_log_limit=200,
         sync_scope_settings=build_default_sync_scope_settings(),
+        source_catalog_destination_settings=POCatalogDestinationSettings(),
     )
 
 
@@ -1178,6 +1234,8 @@ def build_translation_options(  # noqa: PLR0913
     dry_run: bool = False,
     stats_only: bool = False,
     report_inconsistencies: bool = False,
+    scan_source_strings: bool = False,
+    generate_source_entries: bool = False,
 ) -> TranslationOptionsViewModel:
     """Return translation workflow toggles for settings, projects and popups.
 
@@ -1196,6 +1254,10 @@ def build_translation_options(  # noqa: PLR0913
             Value supplied to this callable.
         report_inconsistencies:
             Value supplied to this callable.
+        scan_source_strings:
+            Whether translation discovers source strings before PO processing.
+        generate_source_entries:
+            Whether translation persists discovered source strings into PO.
 
     Returns:
         value:
@@ -1209,6 +1271,8 @@ def build_translation_options(  # noqa: PLR0913
         dry_run=dry_run,
         stats_only=stats_only,
         report_inconsistencies=report_inconsistencies,
+        scan_source_strings=scan_source_strings,
+        generate_source_entries=generate_source_entries,
     )
 
 

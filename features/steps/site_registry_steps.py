@@ -8,6 +8,7 @@ from typing import NoReturn, Protocol, cast
 
 from features.steps.decorators import given, then, when
 from features.steps.resources import (
+    LocalOnlySiteOptions,
     ManagedTemporaryDirectory,
     ftp_site_editor,
     local_only_site_editor,
@@ -469,6 +470,22 @@ def step_open_edit_project(context: object) -> None:
     typed_context.shell.open_project_editor_edit(typed_context.created_site_id)
 
 
+@when("the operator deletes the persisted site from the projects list")
+def step_delete_persisted_site_from_projects(context: object) -> None:
+    """Delete the persisted site through the presentation shell workflow.
+
+    Args:
+        context:
+            Behave scenario context.
+
+    Returns:
+        None:
+            The shell state is updated by the project deletion workflow.
+    """
+    typed_context = _context_with_shell(context)
+    typed_context.shell.delete_project(typed_context.created_site_id)
+
+
 @when("the operator updates the local path and remote connection data")
 def step_update_site(context: object) -> None:
     """Run the BDD step for update site.
@@ -520,8 +537,8 @@ def step_remove_remote_connection(context: object) -> None:
         replace(
             local_only_site_editor(
                 name="Marketing Site",
-                framework_type="wordpress",
                 local_path="/workspace/marketing-site-v2",
+                options=LocalOnlySiteOptions(framework_type="wordpress"),
             ),
             site_id=typed_context.created_site_id,
             compile_mo=True,
@@ -596,6 +613,25 @@ def step_assert_site_detail(context: object) -> None:
         _raise_bdd_expectation_failure("features/steps/site_registry_steps.py:621")
     if typed_context.shell.project_detail_state.project.name != "Marketing Site":
         _raise_bdd_expectation_failure("features/steps/site_registry_steps.py:622")
+
+
+@then("opening the deleted project reports a controlled site registry error")
+def step_deleted_project_reports_controlled_error(context: object) -> None:
+    """Verify deleted projects cannot be opened and surface a controlled error.
+
+    Args:
+        context:
+            Behave scenario context.
+
+    Returns:
+        None:
+            The step raises when the deleted site can still be opened.
+    """
+    typed_context = _context_with_shell(context)
+    typed_context.shell.select_project(typed_context.created_site_id)
+    latest_error = typed_context.shell.latest_error
+    if latest_error is None or "Unknown site id" not in latest_error:
+        _raise_bdd_expectation_failure("features/steps/site_registry_steps.py:646")
 
 
 @then('the project detail shows the persisted default locale "{default_locale}"')

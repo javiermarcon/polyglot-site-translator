@@ -24,9 +24,9 @@ from polyglot_site_translator.infrastructure.po_compilation import (
     DjangoCompileMessagesStrategy,
     FrameworkMOCompilationStrategyResolver,
     RepositoryMOCompilationStrategy,
-    _format_command_failure,
     _run_command,
     compile_with_repository,
+    format_command_failure,
 )
 from polyglot_site_translator.infrastructure.po_files import PolibPOCatalogRepository
 
@@ -365,7 +365,7 @@ def test_format_command_failure_prefers_last_stderr_line() -> None:
         ),
     )
 
-    assert _format_command_failure(error) == (
+    assert format_command_failure(error) == (
         "command exited with status 1; stderr="
         "ModuleNotFoundError: No module named 'django'"
     )
@@ -383,7 +383,7 @@ def test_format_command_failure_uses_stdout_when_stderr_is_empty() -> None:
         output="compilemessages failed\n",
     )
 
-    assert _format_command_failure(error) == (
+    assert format_command_failure(error) == (
         "command exited with status 2; stdout=compilemessages failed"
     )
 
@@ -400,7 +400,7 @@ def test_format_command_failure_reports_exit_status_without_captured_output() ->
         stderr="\n",
     )
 
-    assert _format_command_failure(error) == "command exited with status 3"
+    assert format_command_failure(error) == "command exited with status 3"
 
 
 def test_format_command_failure_reports_timeout_and_start_errors() -> None:
@@ -416,10 +416,10 @@ def test_format_command_failure_reports_timeout_and_start_errors() -> None:
     )
     start_error = OSError("cannot execute manage.py")
 
-    assert _format_command_failure(timeout) == (
+    assert format_command_failure(timeout) == (
         "command timed out after 1.5 seconds; stderr=still compiling"
     )
-    assert _format_command_failure(start_error) == "cannot execute manage.py"
+    assert format_command_failure(start_error) == "cannot execute manage.py"
 
 
 def test_run_command_uses_bounded_argument_list_subprocess(
@@ -439,7 +439,10 @@ def test_run_command_uses_bounded_argument_list_subprocess(
     """
     calls: list[dict[str, object]] = []
 
-    def fake_run(command: tuple[str, ...], **kwargs: object) -> None:
+    def fake_run(
+        command: tuple[str, ...],
+        **kwargs: object,
+    ) -> subprocess.CompletedProcess[str]:
         """Record subprocess arguments passed by the runner.
 
         Args:
@@ -449,7 +452,7 @@ def test_run_command_uses_bounded_argument_list_subprocess(
                 Keyword arguments passed to ``subprocess.run``.
 
         Returns:
-            None.
+            Completed subprocess result consumed by the shared runner.
         """
         calls.append(
             {
@@ -461,6 +464,7 @@ def test_run_command_uses_bounded_argument_list_subprocess(
                 "timeout": kwargs["timeout"],
             }
         )
+        return subprocess.CompletedProcess(command, returncode=0, stdout="", stderr="")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 

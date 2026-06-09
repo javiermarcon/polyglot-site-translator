@@ -21,13 +21,15 @@ class DashboardScreen(BaseShellScreen):
         None: This type does not declare class-level attributes.
     """
 
-    def __init__(self, *, shell: FrontendShell, manager_ref: ScreenManager) -> None:
+    def __init__(
+        self, *, frontend_shell: FrontendShell, manager_ref: ScreenManager
+    ) -> None:
         """Build the dashboard actions and descriptive overview labels.
 
         Args:
             self:
                 Value supplied to this callable.
-            shell:
+            frontend_shell:
                 Value supplied to this callable.
             manager_ref:
                 Value supplied to this callable.
@@ -42,7 +44,7 @@ class DashboardScreen(BaseShellScreen):
             subtitle=(
                 "Main entry point for projects, operations and system configuration."
             ),
-            frontend_shell=shell,
+            frontend_shell=frontend_shell,
             manager_ref=manager_ref,
         )
         self.refresh()

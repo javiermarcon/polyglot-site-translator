@@ -5,6 +5,12 @@ from __future__ import annotations
 from polyglot_site_translator.adapters.framework_registry import (
     FrameworkAdapterRegistry,
 )
+from polyglot_site_translator.adapters.source_audit_registry import (
+    SourceAuditScannerRegistry,
+)
+from polyglot_site_translator.domain.po_processing.contracts import (
+    POTranslationProvider,
+)
 from polyglot_site_translator.infrastructure.po_files import PolibPOCatalogRepository
 from polyglot_site_translator.infrastructure.po_translator_googletrans import (
     GoogleTransPOTranslationProvider,
@@ -24,6 +30,7 @@ from polyglot_site_translator.presentation.site_registry_services import (
     SiteRegistryPresentationCatalogService,
     SiteRegistryPresentationManagementService,
     SiteRegistryPresentationWorkflowService,
+    SourceAuditWorkflowDependencies,
 )
 from polyglot_site_translator.services.framework_detection import (
     FrameworkDetectionService,
@@ -35,6 +42,10 @@ from polyglot_site_translator.services.po_processing import POProcessingService
 from polyglot_site_translator.services.project_sync import ProjectSyncService
 from polyglot_site_translator.services.remote_connections import RemoteConnectionService
 from polyglot_site_translator.services.site_registry import SiteRegistryService
+from polyglot_site_translator.services.source_audit import SourceAuditService
+from polyglot_site_translator.services.source_catalog_generation import (
+    SourceCatalogGenerationService,
+)
 
 
 def build_default_frontend_services(
@@ -42,6 +53,7 @@ def build_default_frontend_services(
     settings_service: TomlSettingsService,
     remote_connection_service: RemoteConnectionService | None = None,
     project_sync_service: ProjectSyncService | None = None,
+    translation_provider: POTranslationProvider | None = None,
 ) -> FrontendServices:
     """Return the default runtime services with real SQLite site registry persistence.
 
@@ -52,6 +64,8 @@ def build_default_frontend_services(
             Value supplied to this callable.
         project_sync_service:
             Value supplied to this callable.
+        translation_provider:
+            Optional external PO translation provider override.
 
     Returns:
         value:
@@ -83,14 +97,31 @@ def build_default_frontend_services(
         registry=framework_registry,
         sync_scope_settings_provider=sync_scope_repository.load_sync_scope_settings,
     )
+    po_repository = PolibPOCatalogRepository()
+    source_audit_service = SourceAuditService(
+        scanner_registry=SourceAuditScannerRegistry.default(),
+        po_repository=po_repository,
+    )
+    resolved_translation_provider = (
+        translation_provider or GoogleTransPOTranslationProvider()
+    )
+    po_processing_service = POProcessingService(
+        repository=po_repository,
+        translation_provider=resolved_translation_provider,
+    )
     return FrontendServices(
         catalog=SiteRegistryPresentationCatalogService(site_registry_service),
         workflows=SiteRegistryPresentationWorkflowService(
             service=site_registry_service,
             project_sync_service=resolved_project_sync_service,
-            po_processing_service=POProcessingService(
-                repository=PolibPOCatalogRepository(),
-                translation_provider=GoogleTransPOTranslationProvider(),
+            po_processing_service=po_processing_service,
+            source_audit_workflows=SourceAuditWorkflowDependencies(
+                audit_service=source_audit_service,
+                catalog_generation_service=SourceCatalogGenerationService(
+                    source_audit_service=source_audit_service,
+                    po_repository=po_repository,
+                    po_processing_service=po_processing_service,
+                ),
             ),
             settings_service=settings_service,
         ),

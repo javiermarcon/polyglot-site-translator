@@ -198,6 +198,25 @@ class FailingRegistryService:
         raise ControlledServiceError(msg)
 
     @staticmethod
+    def delete_project(project_id: str) -> None:
+        """Handle delete project failures.
+
+        Args:
+            project_id:
+                Project identifier selected for deletion.
+
+        Returns:
+            None:
+                This fake always raises before mutating state.
+
+        Raises:
+            ControlledServiceError:
+                Raised to emulate a registry delete failure.
+        """
+        msg = f"Project could not be deleted for {project_id}."
+        raise ControlledServiceError(msg)
+
+    @staticmethod
     def test_remote_connection(
         editor: SiteEditorViewModel,
     ) -> RemoteConnectionTestResultViewModel:
@@ -300,6 +319,32 @@ class FailingAuditAndPOWorkflowService(StubProjectWorkflowService):
                 Raised when this callable hits the corresponding error path.
         """
         msg = f"PO processing failed for {project_id}."
+        raise ControlledServiceError(msg)
+
+    @override
+    @staticmethod
+    def generate_source_audit_entries(
+        project_id: str,
+        request: TranslationWorkflowRequestViewModel | None = None,
+    ) -> AuditSummaryViewModel:
+        """Raise a controlled source-catalog generation failure.
+
+        Args:
+            project_id:
+                Selected project identifier.
+            request:
+                Optional per-run override accepted by the workflow contract.
+
+        Returns:
+            AuditSummaryViewModel:
+                This method never returns a summary.
+
+        Raises:
+            ControlledServiceError:
+                Always raised to exercise shell error mapping.
+        """
+        suffix = " with overrides" if request is not None else ""
+        msg = f"Source catalog generation failed for {project_id}{suffix}."
         raise ControlledServiceError(msg)
 
 
@@ -448,7 +493,7 @@ def test_open_route_from_menu_dispatches_supported_routes() -> None:
     shell.open_projects()
     shell.select_project("wp-site")
     shell.open_route_from_menu("audit")
-    assert shell.router.current.name.value == "audit"
+    assert shell.router.current.name.value == "po-processing"
 
     shell = create_frontend_shell(build_seeded_services())
     shell.open_projects()
@@ -701,6 +746,14 @@ def test_shell_surfaces_audit_and_po_failures_without_raising() -> None:
     assert shell.audit_state.findings_summary == "Audit failed for wp-site."
     assert shell.latest_error == "Audit failed for wp-site."
 
+    shell.start_audit(generate_entries=True)
+    assert shell.audit_state is not None
+    assert shell.audit_state.status == "failed"
+    assert shell.audit_state.findings_summary == (
+        "Source catalog generation failed for wp-site."
+    )
+    assert shell.latest_error == "Source catalog generation failed for wp-site."
+
     shell.start_po_processing()
     assert shell.po_processing_state is not None
     assert shell.po_processing_state.status == "failed"
@@ -820,6 +873,9 @@ def test_frontend_shell_covers_runtime_helper_and_error_branches() -> None:
     shell.open_projects()
     shell.select_project("wp-site")
     shell.start_audit()
+    shell.start_audit(generate_entries=True)
+    assert shell.audit_state is not None
+    assert shell.audit_state.status == "completed"
     shell._set_route(RouteName.AUDIT, project_id="wp-site")
     shell.surface_unhandled_runtime_error(RuntimeError("audit boom"), context="audit")
     assert shell.audit_state is not None
